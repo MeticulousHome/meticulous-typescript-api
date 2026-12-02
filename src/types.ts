@@ -123,6 +123,11 @@ export type Settings = {
    */
   report_contact_mail?: string | null;
   /**
+   * Fraction of the panel's maximum the awake screen uses, 0.01 to 1. Every
+   * backlight level is scaled by it. Older backends omit the key.
+   */
+  screen_brightness?: number;
+  /**
    * Whether devices on the network need a pairing token to use the API. Can
    * only be changed on the machine itself; older backends omit the key.
    */
@@ -827,6 +832,11 @@ export interface BrightnessRequest {
   brightness: number;
   interpolation?: BrightnessInterpolation;
   animation_time?: number;
+  /**
+   * A `screen_brightness` to use instead of the saved one for this fade only
+   * (a live preview); not saved.
+   */
+  screen_brightness?: number;
 }
 
 export interface Timezone {
