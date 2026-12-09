@@ -738,33 +738,40 @@ const EXAMPLE_PROFILE = {
   ]
 };
 
-function formatEndpointDescription({ danger, localOnly, notes, sdkMethods }) {
+function buildOperationBadges({ danger, localOnly }) {
   const badges = [];
   if (danger === 'destructive') {
-    badges.push('**Destructive**');
+    badges.push({
+      name: 'Destructive',
+      position: 'after',
+      color: '#e34948'
+    });
   } else if (danger === 'caution') {
-    badges.push('**Changes the machine**');
+    badges.push({
+      name: 'Changes the machine',
+      position: 'after',
+      color: '#e09600'
+    });
   }
   if (localOnly) {
-    badges.push('**Local only**');
+    badges.push({
+      name: 'Local only',
+      position: 'after',
+      color: '#3987e5'
+    });
   }
+  return badges;
+}
 
+function formatEndpointDescription({ localOnly, notes }) {
   const lines = [];
-  if (badges.length > 0) {
-    lines.push(`> ${badges.join(' · ')}`);
-  }
   if (localOnly) {
     lines.push(
-      'Only software running on the machine itself (or via an SSH tunnel) can call this endpoint. Requests arriving through nginx from another network address (`X-Real-IP` not loopback) answer `403`.'
+      'Only software running on the machine itself (or via an SSH tunnel) can call this endpoint; non-loopback `X-Real-IP` requests through nginx answer `403`.'
     );
   }
   if (notes) {
     lines.push(notes);
-  }
-  if (sdkMethods && sdkMethods.length > 0) {
-    lines.push(
-      `TypeScript SDK: ${sdkMethods.map((m) => `\`api.${m}()\``).join(', ')}`
-    );
   }
   return lines.join('\n\n');
 }
@@ -3285,6 +3292,7 @@ function verifyCoverageAgainstSource() {
   checkSocketInterface('ClientToServerEvents', 'send');
   return {
     actualMethods: new Set(actualMethods.keys()),
+    actualMethodMap: actualMethods,
     activeSocketEvents,
     autoOperations,
     autoSocketEvents
@@ -3293,10 +3301,336 @@ function verifyCoverageAgainstSource() {
 
 const {
   actualMethods: ACTUAL_API_METHODS,
+  actualMethodMap: ACTUAL_METHOD_MAP,
   activeSocketEvents: ACTIVE_SOCKET_EVENTS,
   autoOperations: AUTO_OPERATIONS,
   autoSocketEvents: AUTO_SOCKET_EVENTS
 } = verifyCoverageAgainstSource();
+
+function formatTsLiteral(value, indent = 0) {
+  const pad = ' '.repeat(indent);
+  const innerPad = ' '.repeat(indent + 2);
+  if (value === null) return 'null';
+  if (value === undefined) return 'undefined';
+  if (typeof value === 'string') {
+    return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]';
+    const items = value.map((v) => formatTsLiteral(v, indent + 2));
+    const inline = `[${items.join(', ')}]`;
+    if (inline.length <= 64 && !inline.includes('\n')) return inline;
+    return `[\n${items.map((it) => `${innerPad}${it}`).join(',\n')}\n${pad}]`;
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (entries.length === 0) return '{}';
+    const formatted = entries.map(([k, v]) => {
+      const keyStr = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k)
+        ? k
+        : `'${k.replace(/'/g, "\\'")}'`;
+      return `${keyStr}: ${formatTsLiteral(v, indent + 2)}`;
+    });
+    const inline = `{ ${formatted.join(', ')} }`;
+    if (inline.length <= 68 && !inline.includes('\n')) return inline;
+    return `{\n${formatted.map((f) => `${innerPad}${f}`).join(',\n')}\n${pad}}`;
+  }
+  return String(value);
+}
+
+function getBodyExample(op) {
+  const jsonMedia = op.requestBody?.content?.['application/json'];
+  return jsonMedia?.example;
+}
+
+function defaultForParamSchema(param) {
+  if (param.example !== undefined) return param.example;
+  const s = param.schema || {};
+  if (s.default !== undefined) return s.default;
+  if (Array.isArray(s.enum) && s.enum.length > 0) return s.enum[0];
+  if (s.$ref) {
+    const target = builtSchemas.get(s.$ref.split('/').pop());
+    if (Array.isArray(target?.enum) && target.enum.length > 0) {
+      return target.enum[0];
+    }
+  }
+  if (s.type === 'boolean') return false;
+  if (s.type === 'integer' || s.type === 'number') return 1;
+  if (param.name.toLowerCase().includes('localid')) {
+    return 'rep_01J9Z90000';
+  }
+  if (param.name === 'id') {
+    return 'req_01J9Z8K3M4';
+  }
+  return `<${param.name}>`;
+}
+
+function classifySdkReturnBinding(member) {
+  const retText = member?.type ? member.type.getText(indexSource) : '';
+  if (retText.includes('ReportResult<void>')) return 'const error = ';
+  if (retText.includes('ReportResult<')) return 'const result = ';
+  if (
+    retText.includes('AxiosResponse<void') ||
+    retText.includes('AxiosResponse<APIError | null>')
+  ) {
+    return '';
+  }
+  if (retText.includes('AxiosResponse<Blob>')) return 'const { data: blob } = ';
+  return 'const { data } = ';
+}
+
+function buildSdkCodeSamples(op) {
+  const methods = op.sdkMethods || [];
+  if (methods.length === 0) return [];
+
+  if (
+    methods.length === 2 &&
+    methods[0] === 'listProfiles' &&
+    methods[1] === 'fetchAllProfiles'
+  ) {
+    const source = [
+      "import Api from '@meticulous-home/espresso-api';",
+      '',
+      "const api = new Api(undefined, 'http://meticulous.local');",
+      '',
+      '// Metadata only (full=false)',
+      'const { data: profiles } = await api.listProfiles();',
+      '',
+      '// Full profiles including stages (full=true)',
+      'const { data: fullProfiles } = await api.fetchAllProfiles();'
+    ].join('\n');
+    return [
+      {
+        lang: 'typescript',
+        label: 'TypeScript SDK (@meticulous-home/espresso-api)',
+        source
+      }
+    ];
+  }
+
+  const methodName = methods[0];
+  if (methodName === 'updateFirmware') {
+    const source = [
+      "import Api from '@meticulous-home/espresso-api';",
+      '',
+      "const api = new Api(undefined, 'http://meticulous.local');",
+      'const formData = new FormData();',
+      "formData.append('file', firmwareBlob, 'firmware.bin');",
+      '',
+      'await api.updateFirmware(formData);'
+    ].join('\n');
+    return [
+      {
+        lang: 'typescript',
+        label: 'TypeScript SDK (@meticulous-home/espresso-api)',
+        source
+      }
+    ];
+  }
+
+  const methodInfo = ACTUAL_METHOD_MAP.get(methodName);
+  const member = methodInfo?.member;
+  const opParams = op.parameters || [];
+  const pathParams = opParams.filter((p) => p.in === 'path');
+  const queryParams = opParams.filter((p) => p.in === 'query');
+  const paramValues = new Map(
+    opParams.map((p) => [p.name, defaultForParamSchema(p)])
+  );
+  const bodyExample = getBodyExample(op);
+
+  const callArgs = [];
+  if (member) {
+    for (let idx = 0; idx < member.parameters.length; idx += 1) {
+      const astParam = member.parameters[idx];
+      const pTypeText = astParam.type ? astParam.type.getText(indexSource) : '';
+      if (pTypeText.includes('ReportRequestOptions')) continue;
+
+      if (ts.isObjectBindingPattern(astParam.name)) {
+        if (bodyExample !== undefined) {
+          callArgs.push(formatTsLiteral(bodyExample));
+        }
+        continue;
+      }
+
+      const astName = astParam.name.getText(indexSource);
+      const isOptional = Boolean(
+        astParam.questionToken || astParam.initializer
+      );
+
+      if (pTypeText === 'Date') {
+        const iso =
+          (bodyExample &&
+            typeof bodyExample === 'object' &&
+            bodyExample.date) ||
+          '2026-10-23T18:30:00Z';
+        callArgs.push(`new Date(${formatTsLiteral(iso)})`);
+        continue;
+      }
+
+      if (pTypeText === 'PageParams') {
+        const pageObj = {};
+        for (const qp of queryParams) {
+          if (qp.required || qp.example !== undefined) {
+            pageObj[qp.name] = defaultForParamSchema(qp);
+          }
+        }
+        callArgs.push(formatTsLiteral(pageObj));
+        continue;
+      }
+
+      if (astName === 'probes') {
+        callArgs.push("['https://meticuloushome.com']");
+        continue;
+      }
+
+      if (paramValues.has(astName)) {
+        callArgs.push(formatTsLiteral(paramValues.get(astName)));
+        continue;
+      }
+
+      if (isOptional && opParams.length === 0 && bodyExample === undefined) {
+        continue;
+      }
+
+      if (
+        pathParams.length === 1 &&
+        idx === 0 &&
+        !paramValues.has(pathParams[0].name + '__used')
+      ) {
+        paramValues.set(pathParams[0].name + '__used', true);
+        callArgs.push(formatTsLiteral(paramValues.get(pathParams[0].name)));
+        continue;
+      }
+
+      if (
+        queryParams.length === 1 &&
+        astName === 'conditional' &&
+        paramValues.has(queryParams[0].name)
+      ) {
+        callArgs.push(formatTsLiteral(paramValues.get(queryParams[0].name)));
+        continue;
+      }
+
+      const isPrimitiveParam =
+        !astParam.type ||
+        astParam.type.kind === ts.SyntaxKind.StringKeyword ||
+        astParam.type.kind === ts.SyntaxKind.NumberKeyword ||
+        astParam.type.kind === ts.SyntaxKind.BooleanKeyword ||
+        pTypeText === 'ShotRating';
+
+      if (
+        isPrimitiveParam &&
+        bodyExample &&
+        typeof bodyExample === 'object' &&
+        !Array.isArray(bodyExample) &&
+        astName in bodyExample
+      ) {
+        callArgs.push(formatTsLiteral(bodyExample[astName]));
+        continue;
+      }
+
+      if (bodyExample !== undefined) {
+        callArgs.push(formatTsLiteral(bodyExample));
+        continue;
+      }
+
+      if (!isOptional) {
+        callArgs.push(formatTsLiteral(`<${astName}>`));
+      }
+    }
+  }
+
+  const binding = classifySdkReturnBinding(member);
+  const argsJoined = callArgs.join(', ');
+  const callLine = `${binding}await api.${methodName}(${argsJoined});`;
+  const source = [
+    "import Api from '@meticulous-home/espresso-api';",
+    '',
+    "const api = new Api(undefined, 'http://meticulous.local');",
+    callLine
+  ].join('\n');
+
+  return [
+    {
+      lang: 'typescript',
+      label: 'TypeScript SDK (@meticulous-home/espresso-api)',
+      source
+    }
+  ];
+}
+
+function buildAsyncSocketSnippet(ev) {
+  const callbackMap = {
+    status: 'onStatus',
+    communication: 'onCommunication',
+    actuators: 'onActuators'
+  };
+  if (ev.action === 'receive' && callbackMap[ev.event]) {
+    const cbName = callbackMap[ev.event];
+    return [
+      '```ts',
+      "import Api from '@meticulous-home/espresso-api';",
+      '',
+      'const api = new Api(',
+      '  {',
+      `    ${cbName}: (data) => {`,
+      '      console.log(data);',
+      '    }',
+      '  },',
+      "  'http://meticulous.local'",
+      ');',
+      'api.connectToSocket();',
+      '```'
+    ].join('\n');
+  }
+
+  if (ev.action === 'receive') {
+    return [
+      '```ts',
+      'import Api, {',
+      '  ClientToServerEvents,',
+      '  ServerToClientEvents',
+      "} from '@meticulous-home/espresso-api';",
+      "import { Socket } from 'socket.io-client';",
+      '',
+      "const api = new Api(undefined, 'http://meticulous.local');",
+      'api.connectToSocket();',
+      '',
+      'const socket = api.getSocket() as Socket<',
+      '  ServerToClientEvents,',
+      '  ClientToServerEvents',
+      '>;',
+      `socket.on(${formatTsLiteral(ev.event)}, (data) => {`,
+      '  console.log(data);',
+      '});',
+      '```'
+    ].join('\n');
+  }
+
+  const samplePayload =
+    ev.example !== undefined ? formatTsLiteral(ev.example) : "'<payload>'";
+  return [
+    '```ts',
+    'import Api, {',
+    '  ClientToServerEvents,',
+    '  ServerToClientEvents',
+    "} from '@meticulous-home/espresso-api';",
+    "import { Socket } from 'socket.io-client';",
+    '',
+    "const api = new Api(undefined, 'http://meticulous.local');",
+    'api.connectToSocket();',
+    '',
+    'const socket = api.getSocket() as Socket<',
+    '  ServerToClientEvents,',
+    '  ClientToServerEvents',
+    '>;',
+    `socket.emit(${formatTsLiteral(ev.event)}, ${samplePayload});`,
+    '```'
+  ].join('\n');
+}
 
 // ---------------------------------------------------------------------------
 // 6. Assemble OpenAPI 3.1 & AsyncAPI 3.0 Documents
@@ -3353,16 +3687,21 @@ function buildOpenApiDocument() {
   const paths = {};
   for (const op of activeOps) {
     if (!paths[op.path]) paths[op.path] = {};
+    const badges = buildOperationBadges(op);
+    const codeSamples = buildSdkCodeSamples(op);
+    const description = formatEndpointDescription(op);
     const operationObj = {
       tags: [op.tag],
       operationId: op.operationId,
       summary: op.summary,
-      description: formatEndpointDescription(op),
+      ...(description ? { description } : {}),
       ...(op.parameters ? { parameters: op.parameters } : {}),
       ...(op.requestBody ? { requestBody: op.requestBody } : {}),
       ...(hasBearerAuth && op.security !== undefined
         ? { security: op.security }
         : {}),
+      ...(badges.length > 0 ? { 'x-badges': badges } : {}),
+      ...(codeSamples.length > 0 ? { 'x-codeSamples': codeSamples } : {}),
       ...(op.danger ? { 'x-meticulous-danger': op.danger } : {}),
       ...(op.localOnly ? { 'x-meticulous-local-only': true } : {}),
       ...(op.deprecated ? { deprecated: true } : {}),
@@ -3401,7 +3740,16 @@ function buildOpenApiDocument() {
       license: {
         name: 'GPL-3.0-only',
         url: 'https://www.gnu.org/licenses/gpl-3.0.html'
-      }
+      },
+      'x-scalar-sdk-installation': [
+        {
+          lang: 'TypeScript',
+          label: 'TypeScript SDK',
+          description:
+            'Official TypeScript / JavaScript client for HTTP and Socket.IO:',
+          source: 'npm install @meticulous-home/espresso-api'
+        }
+      ]
     },
     servers: [
       {
@@ -3476,12 +3824,16 @@ function buildAsyncApiDocument() {
         : {})
     };
 
+    const opDescription = [ev.description, buildAsyncSocketSnippet(ev)]
+      .filter(Boolean)
+      .join('\n\n');
+
     if (!channels[ev.channelId]) {
       channels[ev.channelId] = {
         address: ev.event,
-        title: `Event: ${ev.event}`,
+        title: `Channel: ${ev.event}`,
         summary: ev.summary,
-        description: ev.description,
+        description: `Socket.IO event channel \`${ev.event}\` on \`/socket.io\`.`,
         tags: [{ name: ev.tag }],
         messages: {}
       };
@@ -3495,7 +3847,7 @@ function buildAsyncApiDocument() {
       channel: { $ref: `#/channels/${ev.channelId}` },
       title: ev.title,
       summary: ev.summary,
-      description: ev.description,
+      description: opDescription,
       tags: [{ name: ev.tag }],
       messages: [
         {
