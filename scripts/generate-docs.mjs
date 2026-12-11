@@ -3763,13 +3763,9 @@ function buildOpenApiDocument() {
           host: {
             default: 'meticulous.local',
             description:
-              'Machine hostname or LAN IP (e.g. `meticulous.local`, `10.10.0.42`, or `localhost:8080` for local/SSH-tunneled backend)'
+              'Machine hostname or LAN IP (e.g. `meticulous.local` or `10.10.0.42`)'
           }
         }
-      },
-      {
-        url: 'http://localhost:8080',
-        description: 'Direct backend / local emulation (`127.0.0.1:8080`)'
       }
     ],
     ...(hasBearerAuth ? { security: [{ bearerAuth: [] }, {}] } : {}),
@@ -3904,13 +3900,6 @@ function buildAsyncApiDocument() {
             description: 'Machine hostname or LAN IP (e.g. `10.10.0.42`).'
           }
         }
-      },
-      localBackend: {
-        host: 'localhost:8080',
-        pathname: '/socket.io',
-        protocol: 'ws',
-        description:
-          'Direct local / emulated `meticulous-backend` Socket.IO server.'
       }
     },
     channels,
