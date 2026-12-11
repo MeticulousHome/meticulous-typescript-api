@@ -14,10 +14,11 @@
     "dist/"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && npm run generate:docs",
+    "generate:docs": "node scripts/generate-docs.mjs",
     "check-types": "tsc --noEmit",
-    "format": "prettier --config .prettierrc \"{src/**/,.github/**/,}*.{tsx,ts}\" --write",
-    "format:check": "prettier --config .prettierrc \"{src/**/,.github/**/,}*.{tsx,ts}\" --check"
+    "format": "prettier --config .prettierrc \"{src/**/,.github/**/,}*.{tsx,ts}\" \"scripts/**/*.mjs\" --write",
+    "format:check": "prettier --config .prettierrc \"{src/**/,.github/**/,}*.{tsx,ts}\" \"scripts/**/*.mjs\" --check"
   },
   "devDependencies": {
     "prettier": "^3.2.5",
