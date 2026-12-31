@@ -97,8 +97,6 @@ export type Settings = {
   auto_purge_after_shot: boolean;
   auto_start_shot: boolean;
   tare_behavior?: TareBehavior;
-  /** End the shot on the Kalman-filtered weight, ignoring bumps on the scale. Stored on the ESP32. */
-  disturbance_resilience?: boolean;
   partial_retraction: number;
   disallow_firmware_flashing: boolean;
   disable_ui_features: boolean;
@@ -111,6 +109,7 @@ export type Settings = {
   time_zone: string;
   update_channel: string;
   ssh_enabled: boolean;
+  clock_format_24_hour?: boolean;
   telemetry_service_enabled: boolean;
   /**
    * Opt-in anonymous upload of debug shot data. `null` means the user never
@@ -717,9 +716,6 @@ export interface DeviceInfo {
   hostname: string;
   firmware: string;
   tare_behavior_supported?: boolean;
-  /** The value stored on the ESP32; null when its firmware does not support it. */
-  disturbance_resilience?: boolean | null;
-  disturbance_resilience_supported?: boolean;
   mainVoltage: number;
   color: string;
   serial: string;
