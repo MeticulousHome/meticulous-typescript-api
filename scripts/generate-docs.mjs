@@ -671,7 +671,6 @@ const USER_SETTING_KEYS = [
   'auto_start_shot',
   'auto_purge_after_shot',
   'tare_behavior',
-  'disturbance_resilience',
   'partial_retraction',
   'heat_on_boot',
   'heating_timeout',
@@ -1320,7 +1319,7 @@ const OPERATIONS = [
     summary: 'Change one or more user settings',
     danger: 'caution',
     notes:
-      'Send only the keys to change; each value must keep the stored type (unknown key or wrong type answers `404` and nothing is saved). Answers all settings and emits the Socket.IO event `settings`. Side effects: `ssh_enabled` starts or stops SSH, `update_channel` changes the OTA channel, `time_zone` and `timezone_sync` change the system time zone, and `heating_timeout`, `auto_purge_after_shot`, `tare_behavior`, `disturbance_resilience`, and `partial_retraction` are pushed to the ESP32. `require_authorization` can only be changed on the machine itself (`403 LOCAL_ONLY` from anywhere else).',
+      'Send only the keys to change; each value must keep the stored type (unknown key or wrong type answers `404` and nothing is saved). Answers all settings and emits the Socket.IO event `settings`. Side effects: `ssh_enabled` starts or stops SSH, `update_channel` changes the OTA channel, `time_zone` and `timezone_sync` change the system time zone, and `heating_timeout`, `auto_purge_after_shot`, `tare_behavior`, and `partial_retraction` are pushed to the ESP32. `require_authorization` can only be changed on the machine itself (`403 LOCAL_ONLY` from anywhere else).',
     requestBody: {
       required: true,
       content: jsonContent(
