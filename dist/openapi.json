@@ -1,0 +1,6468 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Meticulous Espresso Machine HTTP API",
+    "version": "0.21.0",
+    "summary": "HTTP API of meticulous-backend, generated from @meticulous-home/espresso-api.",
+    "description": "> **Use the API with care**\n> These endpoints act on the machine directly, with none of the safeguards of the Dial or the mobile app. Depending on the endpoint, a request can move the piston, turn on the heater, change settings, delete profiles or shot history, or flash firmware. Requests run as soon as you send them.\n\n### Network & access model\n- **Machine proxy (`port 80` / `443`):** `meticulous-backend` listens on `127.0.0.1:8080`; LAN clients normally reach it through the machine nginx on port `80` (or `443` with a self-signed certificate), which proxies `/api` and `/socket.io` and sets `X-Real-IP`.\n- **Local only routes:** Endpoints badged **Local only** reject non-loopback `X-Real-IP` headers with `403`, so they only succeed from software running on the machine itself (such as the Dial) or over an SSH tunnel to `127.0.0.1:8080`.\n- **Device authorization:** When `require_authorization` is enabled in settings, protected `/api/v1/*` routes require `Authorization: Bearer <token>` obtained via the **Auth** pairing endpoints (otherwise answering `401` with `data.code = \"UNAUTHORIZED\"`).",
+    "license": {
+      "name": "GPL-3.0-only",
+      "url": "https://www.gnu.org/licenses/gpl-3.0.html"
+    },
+    "x-scalar-sdk-installation": [
+      {
+        "lang": "TypeScript",
+        "label": "TypeScript SDK",
+        "description": "Official TypeScript / JavaScript client for HTTP and Socket.IO:",
+        "source": "npm install @meticulous-home/espresso-api"
+      }
+    ]
+  },
+  "servers": [
+    {
+      "url": "{protocol}://{host}",
+      "description": "Meticulous machine on your local network (via nginx)",
+      "variables": {
+        "protocol": {
+          "default": "http",
+          "enum": [
+            "http",
+            "https"
+          ]
+        },
+        "host": {
+          "default": "meticulous.local",
+          "description": "Machine hostname or LAN IP (e.g. `meticulous.local` or `10.10.0.42`)"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {}
+  ],
+  "tags": [
+    {
+      "name": "Actions",
+      "description": "Trigger immediate physical or lifecycle actions on the machine (`start`, `stop`, `tare`, `preheat`, `continue`, `reset`, `calibration`)."
+    },
+    {
+      "name": "Machine",
+      "description": "Device identity, firmware and repository versions, limited-access unlock, display backlight, system clock, and hardware self-tests."
+    },
+    {
+      "name": "Auth",
+      "description": "Optional device pairing, access approval prompts on the Dial, bearer token validation, and global device sign-out."
+    },
+    {
+      "name": "Settings",
+      "description": "User preferences, ESP32 brew parameters, system timezones, and manufacturing-mode options."
+    },
+    {
+      "name": "Profiles",
+      "description": "Create, list, load, inspect, and delete espresso profiles and their display images."
+    },
+    {
+      "name": "History",
+      "description": "Query recorded shots, inspect live or most-recent extractions, view lifetime statistics, and rate shots."
+    },
+    {
+      "name": "Wi-Fi",
+      "description": "Inspect network status, toggle AP/Client mode, scan nearby networks, connect, forget saved SSIDs, and fetch the connection QR code."
+    },
+    {
+      "name": "Updates",
+      "description": "Monitor OS OTA update progress and upload ESP32 firmware binaries."
+    },
+    {
+      "name": "Sounds",
+      "description": "List and preview UI sound effects and switch active sound themes."
+    },
+    {
+      "name": "Notifications",
+      "description": "Read active or historical machine notifications and submit user responses."
+    },
+    {
+      "name": "Reports",
+      "description": "Preflight, mint, dispatch, monitor, cancel, and download diagnostic bug-report bundles."
+    }
+  ],
+  "paths": {
+    "/api/v1/action/{action}": {
+      "get": {
+        "tags": [
+          "Actions"
+        ],
+        "operationId": "executeAction",
+        "summary": "Send an action to the machine",
+        "description": "`start` brews the loaded profile (sending the last loaded one first if needed). `stop` ends the current profile. `continue` advances past an interactive stage prompt. `tare` zeroes the scale. `preheat` starts preheating the water cylinder. `reset` restarts the ESP32. `calibration` and `scale_master_calibration` run load-cell calibration routines. An unknown action answers `400` with `allowed_actions`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "description": "Machine action to trigger.",
+            "schema": {
+              "$ref": "#/components/schemas/ActionType"
+            },
+            "example": "tare"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.executeAction('tare');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Action accepted by the backend.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResponse"
+                },
+                "example": {
+                  "status": "ok",
+                  "action": "tare"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown or disallowed action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Action cannot run in the current machine state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine": {
+      "get": {
+        "tags": [
+          "Machine"
+        ],
+        "operationId": "getDeviceInfo",
+        "summary": "Get machine info: name, serial, firmware and software versions",
+        "description": "Includes repository branches and commits, version history, manufacturing flag, voltage, color, and capability flags. Accessible without a bearer token even when `require_authorization` is enabled.",
+        "security": [],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getDeviceInfo();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Machine hardware and software metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine/unlock": {
+      "post": {
+        "tags": [
+          "Machine"
+        ],
+        "operationId": "unlockMachine",
+        "summary": "Unlock a limited-access machine with an unlock code",
+        "description": "Only changes anything on machines in limited access (`update_channel` set to `'factory'`): a valid code moves the update channel to `'stable'`. A wrong code answers `403` (`INVALID_UNLOCK_CODE`); more than 10 failures in 60 s lock the endpoint for 30 s (`429` with `Retry-After`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockMachineRequest"
+              },
+              "example": {
+                "code": "12345"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.unlockMachine('12345');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Machine unlocked and switched off the factory channel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlockMachineResponse"
+                },
+                "example": {
+                  "status": "ok",
+                  "update_channel": "stable",
+                  "limited_access": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (`INVALID_BODY`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid unlock code (`INVALID_UNLOCK_CODE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts (`UNLOCK_THROTTLED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine/backlight": {
+      "post": {
+        "tags": [
+          "Machine"
+        ],
+        "operationId": "setBrightness",
+        "summary": "Dim or fade the display backlight",
+        "description": "`brightness` is `0` to `1` (clamped); `interpolation` is `'curve'` (default) or `'linear'`; `animation_time` is in seconds; optional `screen_brightness` previews an awake-screen brightness ceiling for this fade only without saving it. Success answers `200` with an empty body. Does nothing in emulation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrightnessRequest"
+              },
+              "example": {
+                "brightness": 0.5,
+                "interpolation": "curve",
+                "animation_time": 1
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nawait api.setBrightness({ brightness: 0.5, interpolation: 'curve', animation_time: 1 });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Backlight command applied."
+          },
+          "400": {
+            "description": "Invalid backlight payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine/time": {
+      "post": {
+        "tags": [
+          "Machine"
+        ],
+        "operationId": "setTime",
+        "summary": "Set the system date and time",
+        "description": "`date` is an ISO 8601 timestamp string; timezone-aware timestamps are converted to the machine local time.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "date"
+                ],
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "ISO 8601 timestamp."
+                  }
+                }
+              },
+              "example": {
+                "date": "2026-10-23T18:30:00Z"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.setTime(new Date('2026-10-23T18:30:00Z'));"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "System clock updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Regions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ISO 8601 date string.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine/root-password": {
+      "get": {
+        "tags": [
+          "Machine"
+        ],
+        "operationId": "getRootPassword",
+        "summary": "Get the machine's root password",
+        "description": "Only software running on the machine itself (or via an SSH tunnel) can call this endpoint; non-loopback `X-Real-IP` requests through nginx answer `403`.\n\nReturns the root SSH password in clear text (`'root'` when none is stored).",
+        "x-badges": [
+          {
+            "name": "Local only",
+            "position": "after",
+            "color": "#3987e5"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getRootPassword();"
+          }
+        ],
+        "x-meticulous-local-only": true,
+        "responses": {
+          "200": {
+            "description": "Root password retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "root_password"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "root_password": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok",
+                  "root_password": "root"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused outside loopback (`X-Real-IP` not local).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/test/{test}": {
+      "get": {
+        "tags": [
+          "Machine"
+        ],
+        "operationId": "requestTest",
+        "summary": "Run a hardware self-test routine",
+        "description": "Triggers the requested on-machine hardware test (e.g. `speaker`).",
+        "parameters": [
+          {
+            "name": "test",
+            "in": "path",
+            "required": true,
+            "description": "Hardware test identifier.",
+            "schema": {
+              "$ref": "#/components/schemas/TestType"
+            },
+            "example": "speaker"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nawait api.requestTest('speaker');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Hardware test triggered."
+          },
+          "404": {
+            "description": "Unknown test name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/validate": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "validateToken",
+        "summary": "Check whether this client may use the API",
+        "description": "Answers `200` (`{required, local, token_valid, device}`) when requests from this caller are admitted, `401` (`UNAUTHORIZED`) when pairing is required, or `404` on older backends without device authorization.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.validateToken();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Caller is authorized or authorization is disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenValidation"
+                },
+                "example": {
+                  "required": false,
+                  "local": false,
+                  "token_valid": false,
+                  "device": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Device must pair before calling protected routes (`UNAUTHORIZED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Backend build predates device authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/request": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "requestAccess",
+        "summary": "Ask for access: shows an Allow / Deny prompt on the machine",
+        "description": "Answers `202` with `{id, expires_in: 60}`. Only someone physically at the machine can approve or deny. Poll the outcome with `GET /api/v1/auth/request/{id}`. Answers `409` (`REQUEST_PENDING`) while another prompt is active, `429` with `Retry-After` after more than 5 requests in 60 s, or `400` (`INVALID_REQUEST`) for an empty name.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Human-readable device name shown on the Dial."
+                  }
+                }
+              },
+              "example": {
+                "name": "Chrome on macOS"
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.requestAccess('Chrome on macOS');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "202": {
+            "description": "Access prompt displayed on the machine.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestResponse"
+                },
+                "example": {
+                  "id": "req_01J9Z8K3M4",
+                  "expires_in": 60
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or empty device name (`INVALID_REQUEST`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Backend build predates device authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another access request is already pending (`REQUEST_PENDING`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (`TOO_MANY_ATTEMPTS`, check `Retry-After`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/request/{id}": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "getAccessRequest",
+        "summary": "Poll an access request",
+        "description": "`status` is `pending`, `denied`, `expired`, or `approved`; when `approved`, the response carries a one-time pairing `code` (valid for 10 minutes) to exchange via `POST /api/v1/auth/token`. Answers `404` (`NOT_FOUND`) for an unknown `id`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Access request ID returned by `POST /api/v1/auth/request`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getAccessRequest('req_01J9Z8K3M4');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current status of the access request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestStatus"
+                },
+                "example": {
+                  "status": "pending"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown access request ID (`NOT_FOUND`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/token": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "exchangePairingCode",
+        "summary": "Exchange a pairing code for a device token",
+        "description": "Spends the one-time pairing code and returns `{token, device: {id, name}}`. Pass `token` as `Authorization: Bearer <token>` on subsequent HTTP calls (and in Socket.IO `auth`). Answers `401` (`INVALID_CODE`) for an unknown, expired, or already-used code, `400` (`INVALID_REQUEST`) when `code` is missing, and `429` (`TOO_MANY_ATTEMPTS`) for 30 s after 10 failures in 60 s.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenExchangeRequest"
+              },
+              "example": {
+                "code": "ABCD-EFGH",
+                "name": "My laptop"
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.exchangePairingCode('ABCD-EFGH', 'My laptop');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Issued device bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                },
+                "example": {
+                  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                  "device": {
+                    "id": "dev_01",
+                    "name": "My laptop"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing code (`INVALID_REQUEST`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, expired, or spent pairing code (`INVALID_CODE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Backend build predates device authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed code exchanges (`TOO_MANY_ATTEMPTS`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/pairing": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "requestPairingCode",
+        "summary": "Create a one-time pairing code (new or grant)",
+        "description": "`mode=new` is local-only (used by the Dial's *Pair a device* screen and returns `403 LOCAL_ONLY` from LAN callers). `mode=grant` lets an already-paired device mint a one-time code for another device and requires a valid bearer token even when `require_authorization` is currently off (`401 UNAUTHORIZED` otherwise). Answers `200` with `{code, pair_url, expires_in: 600}`.",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": true,
+            "description": "`new` from the machine itself (local-only), or `grant` from an already paired device.",
+            "schema": {
+              "$ref": "#/components/schemas/AuthPairingMode"
+            },
+            "example": "grant"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.requestPairingCode('grant');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "One-time pairing code minted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCodeResponse"
+                },
+                "example": {
+                  "code": "ABCD-EFGH",
+                  "pair_url": "http://meticulous.local/#pair=ABCDEFGH",
+                  "expires_in": 600
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid mode parameter (`INVALID_MODE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token for `mode=grant` (`UNAUTHORIZED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`mode=new` called from outside loopback (`LOCAL_ONLY`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Backend build predates device authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sign_out_all": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "signOutAllDevices",
+        "summary": "Sign out all paired devices",
+        "description": "Only software running on the machine itself (or via an SSH tunnel) can call this endpoint; non-loopback `X-Real-IP` requests through nginx answer `403`.\n\nRotates the machine signing key so every issued bearer token stops working immediately, and clears all open pairing codes and pending access requests.",
+        "x-badges": [
+          {
+            "name": "Destructive",
+            "position": "after",
+            "color": "#e34948"
+          },
+          {
+            "name": "Local only",
+            "position": "after",
+            "color": "#3987e5"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.signOutAllDevices();"
+          }
+        ],
+        "x-meticulous-danger": "destructive",
+        "x-meticulous-local-only": true,
+        "responses": {
+          "200": {
+            "description": "All issued tokens invalidated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused outside loopback (`LOCAL_ONLY`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Backend build predates device authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "operationId": "getSettings",
+        "summary": "Get all user settings",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getSettings();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current user settings dictionary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "operationId": "updateSetting",
+        "summary": "Change one or more user settings",
+        "description": "Send only the keys to change; each value must keep the stored type (unknown key or wrong type answers `404` and nothing is saved). Answers all settings and emits the Socket.IO event `settings`. Side effects: `ssh_enabled` starts or stops SSH, `update_channel` changes the OTA channel, `time_zone` and `timezone_sync` change the system time zone, and `heating_timeout`, `auto_purge_after_shot`, `tare_behavior`, and `partial_retraction` are pushed to the ESP32. `require_authorization` can only be changed on the machine itself (`403 LOCAL_ONLY` from anywhere else).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsUpdateRequest"
+              },
+              "example": {
+                "enable_sounds": true,
+                "auto_purge_after_shot": true
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.updateSetting({ enable_sounds: true, auto_purge_after_shot: true });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Updated settings dictionary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Attempted to change a local-only setting remotely (`LOCAL_ONLY`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown setting key or mismatched value type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/{settingName}": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "operationId": "getSettingByName",
+        "summary": "Get one user setting",
+        "description": "Answers `{<settingName>: value}`; answers `404` for an unknown key.",
+        "parameters": [
+          {
+            "name": "settingName",
+            "in": "path",
+            "required": true,
+            "description": "Setting key to read.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "enable_sounds",
+                "disallow_firmware_flashing",
+                "disable_ui_features",
+                "debug_shot_data_retention_days",
+                "auto_start_shot",
+                "auto_purge_after_shot",
+                "tare_behavior",
+                "partial_retraction",
+                "heat_on_boot",
+                "heating_timeout",
+                "update_channel",
+                "idle_screen",
+                "reverse_scrolling",
+                "allow_legacy_json",
+                "shot_data_sharing",
+                "report_contact_mail",
+                "screen_brightness",
+                "require_authorization",
+                "allow_stage_skipping",
+                "usb_mode",
+                "timezone_sync",
+                "time_zone",
+                "ssh_enabled",
+                "profile_order",
+                "hostname_override",
+                "clock_format_24_hour"
+              ]
+            },
+            "example": "enable_sounds"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getSettings('enable_sounds');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Single setting key/value pair.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsUpdateRequest"
+                },
+                "example": {
+                  "enable_sounds": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown setting key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/timezones/{region_type}": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "operationId": "getTimezoneRegion",
+        "summary": "List time zone countries, or the cities of one country",
+        "description": "`countries` filters by lowercase prefix of the country name; `cities` expects an exact country name returned by `countries`. Validation errors answer `403`.",
+        "parameters": [
+          {
+            "name": "region_type",
+            "in": "path",
+            "required": true,
+            "description": "Query countries or cities.",
+            "schema": {
+              "$ref": "#/components/schemas/regionType"
+            },
+            "example": "countries"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "`countries`: lowercase prefix of the country name. `cities`: exact country name as returned by `countries`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": ""
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getTimezoneRegion('countries', '');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching countries or city-to-IANA timezone mappings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Regions"
+                },
+                "example": {
+                  "countries": [
+                    "Mexico",
+                    "Germany",
+                    "United States"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid region type or unknown country filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manufacturing": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "operationId": "getManufacturingMenuItems",
+        "summary": "Get the manufacturing settings schema for the Dial",
+        "description": "Answers `204` with no body unless the machine is currently in manufacturing mode.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getManufacturingMenuItems();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Manufacturing UI menu schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingMenuItems"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Machine is not in manufacturing mode."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "operationId": "updateManufacturingSettings",
+        "summary": "Change manufacturing settings",
+        "description": "Answers `410` outside manufacturing mode. Keys: `enabled`, `last_boot_mode`, `skip_stage`; each value must keep its stored type.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingSettingsUpdateRequest"
+              },
+              "example": {
+                "skip_stage": false
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.updateManufacturingSettings({ skip_stage: false });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Updated manufacturing settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingSettings"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Machine is not in manufacturing mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/list": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "listProfiles",
+        "summary": "List saved profiles",
+        "description": "When `full=false` (default, used by `api.listProfiles()`), each profile omits `stages`. When `full=true` (used by `api.fetchAllProfiles()`), full `Profile` objects including `stages` are returned. The Manual mode profile is omitted, and on a limited-access (`factory` channel) machine only the built-in simple profile is listed.",
+        "parameters": [
+          {
+            "name": "full",
+            "in": "query",
+            "required": false,
+            "description": "Include each profile's `stages` array.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "example": false
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\n\n// Metadata only (full=false)\nconst { data: profiles } = await api.listProfiles();\n\n// Full profiles including stages (full=true)\nconst { data: fullProfiles } = await api.fetchAllProfiles();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved profiles list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProfileSummary"
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Profile"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/defaults": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "getDefaultProfiles",
+        "summary": "List the built-in default profiles",
+        "description": "Answers `{default: [...], community: [...]}`.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getDefaultProfiles();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Built-in default and community profile bundles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DefaultProfiles"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Profile"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/get/{profileId}": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "getProfile",
+        "summary": "Get one profile by id",
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "description": "Profile UUID (hex digits and dashes).",
+            "schema": {
+              "type": "string"
+            },
+            "example": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getProfile('8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full profile definition.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                },
+                "example": {
+                  "id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42",
+                  "name": "Classic 9 bar espresso",
+                  "author": "Meticulous",
+                  "author_id": "00000000-0000-0000-0000-000000000000",
+                  "previous_authors": [],
+                  "temperature": 90,
+                  "final_weight": 36,
+                  "variables": [],
+                  "display": {
+                    "accentColor": "#F06018"
+                  },
+                  "stages": [
+                    {
+                      "key": "pressure_1",
+                      "name": "Pressure",
+                      "type": "pressure",
+                      "dynamics": {
+                        "points": [
+                          [
+                            0,
+                            9
+                          ],
+                          [
+                            30,
+                            9
+                          ]
+                        ],
+                        "over": "time",
+                        "interpolation": "linear"
+                      },
+                      "exit_triggers": [
+                        {
+                          "type": "time",
+                          "value": 30,
+                          "relative": true,
+                          "comparison": ">="
+                        },
+                        {
+                          "type": "weight",
+                          "value": 36,
+                          "relative": false,
+                          "comparison": ">="
+                        }
+                      ],
+                      "limits": [
+                        {
+                          "type": "flow",
+                          "value": 4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/save": {
+      "post": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "saveProfile",
+        "summary": "Create or update a profile",
+        "description": "A missing or empty `id` is assigned a new UUID. Validated against the espresso profile JSON schema (`400` on validation errors). Emits a `profile` Socket.IO event on success.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Profile"
+              },
+              "example": {
+                "id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42",
+                "name": "Classic 9 bar espresso",
+                "author": "Meticulous",
+                "author_id": "00000000-0000-0000-0000-000000000000",
+                "previous_authors": [],
+                "temperature": 90,
+                "final_weight": 36,
+                "variables": [],
+                "display": {
+                  "accentColor": "#F06018"
+                },
+                "stages": [
+                  {
+                    "key": "pressure_1",
+                    "name": "Pressure",
+                    "type": "pressure",
+                    "dynamics": {
+                      "points": [
+                        [
+                          0,
+                          9
+                        ],
+                        [
+                          30,
+                          9
+                        ]
+                      ],
+                      "over": "time",
+                      "interpolation": "linear"
+                    },
+                    "exit_triggers": [
+                      {
+                        "type": "time",
+                        "value": 30,
+                        "relative": true,
+                        "comparison": ">="
+                      },
+                      {
+                        "type": "weight",
+                        "value": 36,
+                        "relative": false,
+                        "comparison": ">="
+                      }
+                    ],
+                    "limits": [
+                      {
+                        "type": "flow",
+                        "value": 4
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.saveProfile({\n  id: '8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42',\n  name: 'Classic 9 bar espresso',\n  author: 'Meticulous',\n  author_id: '00000000-0000-0000-0000-000000000000',\n  previous_authors: [],\n  temperature: 90,\n  final_weight: 36,\n  variables: [],\n  display: { accentColor: '#F06018' },\n  stages: [\n    {\n      key: 'pressure_1',\n      name: 'Pressure',\n      type: 'pressure',\n      dynamics: { points: [[0, 9], [30, 9]], over: 'time', interpolation: 'linear' },\n      exit_triggers: [\n        { type: 'time', value: 30, relative: true, comparison: '>=' },\n        { type: 'weight', value: 36, relative: false, comparison: '>=' }\n      ],\n      limits: [{ type: 'flow', value: 4 }]\n    }\n  ]\n});"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Saved profile and change identifier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileIdent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Profile schema validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/load": {
+      "post": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "loadProfileFromJSON",
+        "summary": "Load a profile from the request body onto the machine without saving it",
+        "description": "Answers `{name, id}`. Answers `409` when the machine is busy, `403` while the motor-stress alarm is active, or `400` for schema/variable errors. Does not start brewing.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Profile"
+              },
+              "example": {
+                "id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42",
+                "name": "Classic 9 bar espresso",
+                "author": "Meticulous",
+                "author_id": "00000000-0000-0000-0000-000000000000",
+                "previous_authors": [],
+                "temperature": 90,
+                "final_weight": 36,
+                "variables": [],
+                "display": {
+                  "accentColor": "#F06018"
+                },
+                "stages": [
+                  {
+                    "key": "pressure_1",
+                    "name": "Pressure",
+                    "type": "pressure",
+                    "dynamics": {
+                      "points": [
+                        [
+                          0,
+                          9
+                        ],
+                        [
+                          30,
+                          9
+                        ]
+                      ],
+                      "over": "time",
+                      "interpolation": "linear"
+                    },
+                    "exit_triggers": [
+                      {
+                        "type": "time",
+                        "value": 30,
+                        "relative": true,
+                        "comparison": ">="
+                      },
+                      {
+                        "type": "weight",
+                        "value": 36,
+                        "relative": false,
+                        "comparison": ">="
+                      }
+                    ],
+                    "limits": [
+                      {
+                        "type": "flow",
+                        "value": 4
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.loadProfileFromJSON({\n  id: '8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42',\n  name: 'Classic 9 bar espresso',\n  author: 'Meticulous',\n  author_id: '00000000-0000-0000-0000-000000000000',\n  previous_authors: [],\n  temperature: 90,\n  final_weight: 36,\n  variables: [],\n  display: { accentColor: '#F06018' },\n  stages: [\n    {\n      key: 'pressure_1',\n      name: 'Pressure',\n      type: 'pressure',\n      dynamics: { points: [[0, 9], [30, 9]], over: 'time', interpolation: 'linear' },\n      exit_triggers: [\n        { type: 'time', value: 30, relative: true, comparison: '>=' },\n        { type: 'weight', value: 36, relative: false, comparison: '>=' }\n      ],\n      limits: [{ type: 'flow', value: 4 }]\n    }\n  ]\n});"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Profile loaded into active memory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileShortIdent"
+                },
+                "example": {
+                  "id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42",
+                  "name": "Classic 9 bar espresso"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile schema or unresolved variables.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused while motor-stress alarm is active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Machine is currently busy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/load/{id}": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "loadProfileByID",
+        "summary": "Load a saved profile onto the machine",
+        "description": "Answers `{name, id}`; `409` when the machine is busy, `404` for an unknown `id`. Does not start the shot.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Saved profile UUID.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.loadProfileByID('8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Saved profile loaded onto the machine.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileShortIdent"
+                },
+                "example": {
+                  "id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42",
+                  "name": "Classic 9 bar espresso"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown profile ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Machine is currently busy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/delete/{profileId}": {
+      "delete": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "deleteProfile",
+        "summary": "Delete a profile",
+        "description": "Deletes the saved profile from disk and answers the deleted profile metadata.",
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "description": "Profile UUID to delete.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Destructive",
+            "position": "after",
+            "color": "#e34948"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.deleteProfile('8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42');"
+          }
+        ],
+        "x-meticulous-danger": "destructive",
+        "responses": {
+          "200": {
+            "description": "Deleted profile metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileIdent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown profile ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/last": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "getLastProfile",
+        "summary": "Get the last loaded profile",
+        "description": "Answers `{profile, load_time}`, or `204` with no body when no profile has been loaded yet.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getLastProfile();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Last loaded profile and timestamp.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastProfileIdent"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No profile has been loaded yet."
+          }
+        }
+      }
+    },
+    "/api/v1/profile/image": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "getProfileDefaultImages",
+        "summary": "List the default profile image file names",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getProfileDefaultImages();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of available default profile image filenames.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "example": [
+                  "59894b10354b95395b434b49399966f2.png"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/image/{image}": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "getProfileImage",
+        "summary": "Get a profile image",
+        "description": "Plain static file handler: sends no CORS headers, so it loads in `<img>` tags or same-origin requests, not cross-origin `fetch` calls.",
+        "parameters": [
+          {
+            "name": "image",
+            "in": "path",
+            "required": true,
+            "description": "Image filename from a profile's `display.image` (e.g. `59894b10354b95395b434b49399966f2.png`).",
+            "schema": {
+              "type": "string"
+            },
+            "example": "59894b10354b95395b434b49399966f2.png"
+          }
+        ],
+        "security": [],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data: blob } = await api.getProfileImage('59894b10354b95395b434b49399966f2.png');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary profile image.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Image file not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "getHistoryShortListing",
+        "summary": "List recent shot history entries",
+        "description": "Answers `{history: [...]}`. Also accepts optional query parameters (`query`, `ids`, `start_date`, `end_date`, `order_by`, `sort`, `max_results`, `dump_data`); `api.getHistoryShortListing()` calls it with defaults.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getHistoryShortListing();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shot history listing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryListingResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "searchHistory",
+        "summary": "Search shot history with a JSON query",
+        "description": "All fields are optional. Answers `{history: [...]}` (with `data` samples included when `dump_data` is `true`); answers `422` for invalid field types.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistorySearchRequest"
+              },
+              "example": {
+                "query": "",
+                "ids": [],
+                "order_by": [
+                  "date"
+                ],
+                "sort": "desc",
+                "max_results": 10,
+                "dump_data": false
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.searchHistory({\n  query: '',\n  ids: [],\n  order_by: ['date'],\n  sort: 'desc',\n  max_results: 10,\n  dump_data: false\n});"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching shot history entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error in history search parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/search": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "searchHistoricalProfiles",
+        "summary": "Autocomplete profile names found in shot history",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "description": "Substring matched against historical profile names.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Classic"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.searchHistoricalProfiles('Classic');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching historical profile entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryListingResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/current": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "getCurrentShot",
+        "summary": "Get the shot being recorded right now",
+        "description": "Answers `null` when no extraction is currently running.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getCurrentShot();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In-progress shot entry, or `null` while idle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/HistoryEntry"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/last": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "getLastShot",
+        "summary": "Get the last recorded shot with its time-series data",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getLastShot();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Most recent recorded shot, or `null` if history is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/HistoryEntry"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/stats": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "getHistoryStatistics",
+        "summary": "Get shot statistics and per-profile counts",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getHistoryStatistics();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aggregated shot history statistics.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryStats"
+                },
+                "example": {
+                  "totalSavedShots": 42,
+                  "byProfile": [
+                    {
+                      "name": "Classic 9 bar espresso",
+                      "count": 42,
+                      "profileVersions": 2
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/rating/{shotId}": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "getShotRating",
+        "summary": "Get a shot's rating",
+        "parameters": [
+          {
+            "name": "shotId",
+            "in": "path",
+            "required": true,
+            "description": "Numeric database key or history entry ID.",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getShotRating(1);"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current rating for the shot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShotRatingResponse"
+                },
+                "example": {
+                  "shot_id": 1,
+                  "rating": "like"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Shot not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "History"
+        ],
+        "operationId": "rateShot",
+        "summary": "Rate a shot",
+        "description": "`rating` is `'like'`, `'dislike'`, or `null` (clears the rating).",
+        "parameters": [
+          {
+            "name": "shotId",
+            "in": "path",
+            "required": true,
+            "description": "Numeric database key or history entry ID.",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rating"
+                ],
+                "properties": {
+                  "rating": {
+                    "$ref": "#/components/schemas/ShotRating"
+                  }
+                }
+              },
+              "example": {
+                "rating": "like"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.rateShot(1, 'like');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Updated shot rating.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateShotResponse"
+                },
+                "example": {
+                  "status": "ok",
+                  "shot_id": 1,
+                  "rating": "like"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Shot not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wifi/config": {
+      "get": {
+        "tags": [
+          "Wi-Fi"
+        ],
+        "operationId": "getWiFiStatus",
+        "summary": "Get Wi-Fi mode, hotspot settings, connection status and known networks",
+        "description": "Includes hotspot credentials and saved Wi-Fi networks. Replaced by a synthetic config in offline emulation.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getWiFiStatus();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current Wi-Fi configuration and system network status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WifiStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Wi-Fi"
+        ],
+        "operationId": "setWiFiConfig",
+        "summary": "Switch Wi-Fi mode or change the hotspot password",
+        "description": "`mode` is `'AP'` (hotspot) or `'CLIENT'`; `apPassword` changes the hotspot password. Switching to `'AP'` disconnects the machine from your local Wi-Fi network.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiFiConfigUpdateRequest"
+              },
+              "example": {
+                "mode": "CLIENT"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Destructive",
+            "position": "after",
+            "color": "#e34948"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.setWiFiConfig({ mode: 'CLIENT' });"
+          }
+        ],
+        "x-meticulous-danger": "destructive",
+        "responses": {
+          "200": {
+            "description": "Updated Wi-Fi configuration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WiFiConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Wi-Fi configuration payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wifi/config/qr.png": {
+      "get": {
+        "tags": [
+          "Wi-Fi"
+        ],
+        "operationId": "getWiFiQR",
+        "summary": "Get a QR code PNG to join the hotspot or open the machine",
+        "description": "In `AP` mode it encodes Wi-Fi hotspot credentials; in `CLIENT` mode it encodes the machine URL.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data: blob } = await api.getWiFiQR();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PNG image of the Wi-Fi or machine URL QR code.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wifi/list": {
+      "get": {
+        "tags": [
+          "Wi-Fi"
+        ],
+        "operationId": "listAvailableWiFi",
+        "summary": "Scan and list nearby Wi-Fi networks",
+        "description": "Triggers a wireless rescan (can take several seconds) and answers networks ordered by signal strength.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.listAvailableWiFi();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discovered nearby Wi-Fi networks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WiFiNetwork"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wifi/connect": {
+      "post": {
+        "tags": [
+          "Wi-Fi"
+        ],
+        "operationId": "connectToWiFi",
+        "summary": "Connect to a Wi-Fi network",
+        "description": "`type` is `OPEN` or `PSK` (`802.1X` is not yet supported). The machine leaves its current Wi-Fi network or hotspot while connecting.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiFiCredentials"
+              },
+              "example": {
+                "ssid": "MyNetwork",
+                "password": "network-password",
+                "type": "PSK"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nawait api.connectToWiFi({ ssid: 'MyNetwork', password: 'network-password', type: 'PSK' });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Connected to the requested Wi-Fi network."
+          },
+          "400": {
+            "description": "Connection failed or credentials invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wifi/delete": {
+      "post": {
+        "tags": [
+          "Wi-Fi"
+        ],
+        "operationId": "deleteWifi",
+        "summary": "Forget a saved Wi-Fi network",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ssid"
+                ],
+                "properties": {
+                  "ssid": {
+                    "type": "string",
+                    "description": "SSID of the saved network."
+                  }
+                }
+              },
+              "example": {
+                "ssid": "MyNetwork"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Destructive",
+            "position": "after",
+            "color": "#e34948"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nawait api.deleteWifi({ ssid: 'MyNetwork' });"
+          }
+        ],
+        "x-meticulous-danger": "destructive",
+        "responses": {
+          "200": {
+            "description": "Saved Wi-Fi network forgotten."
+          },
+          "404": {
+            "description": "SSID not found among saved networks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machine/OS_update_status": {
+      "get": {
+        "tags": [
+          "Updates"
+        ],
+        "operationId": "getOSStatus",
+        "summary": "Get the OS OTA update progress",
+        "description": "Answers `{progress, status, info}` where `status` is `IDLE`, `DOWNLOADING`, `INSTALLING`, `COMPLETE`, or `FAILED`. Live updates also stream over the Socket.IO `OSUpdate` event.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getOSStatus();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current OS update status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSStatusResponse"
+                },
+                "example": {
+                  "progress": 0,
+                  "status": "IDLE",
+                  "info": ""
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/update/firmware": {
+      "post": {
+        "tags": [
+          "Updates"
+        ],
+        "operationId": "updateFirmware",
+        "summary": "Upload and flash ESP32 firmware",
+        "description": "Flashes new realtime-core firmware onto the ESP32. Refused when `disallow_firmware_flashing` is enabled in user settings or while a shot is active.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "ESP32 firmware binary image."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Destructive",
+            "position": "after",
+            "color": "#e34948"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst formData = new FormData();\nformData.append('file', firmwareBlob, 'firmware.bin');\n\nawait api.updateFirmware(formData);"
+          }
+        ],
+        "x-meticulous-danger": "destructive",
+        "responses": {
+          "200": {
+            "description": "Firmware flashed successfully."
+          },
+          "400": {
+            "description": "Invalid multipart upload or firmware image.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Firmware flashing is disabled by settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sounds/list": {
+      "get": {
+        "tags": [
+          "Sounds"
+        ],
+        "operationId": "listSounds",
+        "summary": "List the sound names of the current theme",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.listSounds();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sound cue identifiers in the active theme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "example": [
+                  "startup",
+                  "heating_start",
+                  "heating_end",
+                  "brewing_start",
+                  "brewing_end",
+                  "abort",
+                  "idle",
+                  "notification"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sounds/play/{sound}": {
+      "get": {
+        "tags": [
+          "Sounds"
+        ],
+        "operationId": "playSound",
+        "summary": "Play a sound",
+        "description": "Answers `200` without playing audio when `enable_sounds` is `false`; answers `404` for a sound cue absent from the current theme.",
+        "parameters": [
+          {
+            "name": "sound",
+            "in": "path",
+            "required": true,
+            "description": "Sound cue name from `/api/v1/sounds/list`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "startup",
+                "heating_start",
+                "heating_end",
+                "brewing_start",
+                "brewing_end",
+                "abort",
+                "idle",
+                "notification"
+              ]
+            },
+            "example": "notification"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nawait api.playSound('notification');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sound playback triggered."
+          },
+          "404": {
+            "description": "Sound name not present in active theme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sounds/theme/list": {
+      "get": {
+        "tags": [
+          "Sounds"
+        ],
+        "operationId": "listSoundThemes",
+        "summary": "List the available sound themes",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.listSoundThemes();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Installed sound theme names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "example": [
+                  "default"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sounds/theme/get": {
+      "get": {
+        "tags": [
+          "Sounds"
+        ],
+        "operationId": "getSoundTheme",
+        "summary": "Get the current sound theme",
+        "description": "Body is the bare theme name (e.g. `default`), even though the backend sends `Content-Type: application/json`.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getSoundTheme();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active sound theme identifier.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "default"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sounds/theme/set/{theme}": {
+      "post": {
+        "tags": [
+          "Sounds"
+        ],
+        "operationId": "setSoundTheme",
+        "summary": "Set the active sound theme",
+        "parameters": [
+          {
+            "name": "theme",
+            "in": "path",
+            "required": true,
+            "description": "Theme name from `/api/v1/sounds/theme/list`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "default"
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nawait api.setSoundTheme('default');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Sound theme updated."
+          },
+          "404": {
+            "description": "Unknown sound theme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "getNotifications",
+        "summary": "List notifications",
+        "parameters": [
+          {
+            "name": "acknowledged",
+            "in": "query",
+            "required": true,
+            "description": "When `true`, also include already-acknowledged notifications.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "example": false
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst { data } = await api.getNotifications(false);"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active (and optionally acknowledged) notifications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/acknowledge": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "acknowledgeNotification",
+        "summary": "Answer and acknowledge a notification",
+        "description": "`response` is one of the notification's `responses` choices (e.g. `Ok`, `Yes`, `No`, `Update`, `Skip`, `Abort`). Certain responses trigger machine actions (such as opening BLE Wi-Fi provisioning). Answers `404` for an unknown or already acknowledged `id`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeNotificationRequest"
+              },
+              "example": {
+                "id": "<notification-id>",
+                "response": "Ok"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nawait api.acknowledgeNotification({ id: '<notification-id>', response: 'Ok' });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Notification acknowledged."
+          },
+          "404": {
+            "description": "Unknown or already acknowledged notification ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/preflight": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "getReportPreflight",
+        "summary": "Run preflight checks before collecting a bug report",
+        "description": "Checks serial number, free disk space, whether another collection is running, and optionally probes up to 4 URLs for network reachability.",
+        "parameters": [
+          {
+            "name": "probe",
+            "in": "query",
+            "required": false,
+            "description": "Up to 4 URLs for the machine to probe for reachability.",
+            "schema": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "format": "uri"
+              }
+            }
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.getReportPreflight(['https://meticuloushome.com']);"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preflight readiness report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPreflight"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/create": {
+      "post": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "createReport",
+        "summary": "Collect a diagnostic bug-report draft on the machine",
+        "description": "Pass either `issueTime` (for a report initiated directly on the Dial) or `localID` of a previously dispatched report (never both). Collects logs, machine status, and debug shots into a compressed draft archive.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReportRequest"
+              },
+              "example": {
+                "issueTime": 1761244200
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.createReport({ issueTime: 1761244200 });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Draft report collected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body (`INVALID_BODY` or `INVALID_LOCAL_ID`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another report collection is already in progress (`COLLECTION_IN_PROGRESS`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Not enough free disk space (`INSUFFICIENT_DISK_SPACE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/request": {
+      "post": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "requestReport",
+        "summary": "Mint a report localID without starting collection",
+        "description": "Pair with `POST /api/v1/reports/dispatch` so a mobile client can reserve an ID, obtain a support ticket, and hand collection/upload over to the Dial.",
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.requestReport();"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Reserved `localID` and `machineID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/dispatch": {
+      "post": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "dispatchReport",
+        "summary": "Queue a report for the Dial to collect and upload",
+        "description": "Queues the report and emits `upload_report` over Socket.IO so the Dial collects the bundle and uploads it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportDispatch"
+              },
+              "example": {
+                "localID": "rep_01J9Z90000",
+                "ticket": 1042,
+                "description": "Pressure spike during pre-infusion"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.dispatchReport({\n  localID: 'rep_01J9Z90000',\n  ticket: 1042,\n  description: 'Pressure spike during pre-infusion'\n});"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Dispatched report event payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadReportEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid dispatch body or duplicate `localID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "getPendingReportDispatches",
+        "summary": "List dispatched reports waiting for the Dial to collect",
+        "description": "Returned oldest-first inside `{content: [...]}`.",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.getPendingReportDispatches();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending report dispatches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "content"
+                  ],
+                  "properties": {
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UploadReportEvent"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/progress": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "getReportProgress",
+        "summary": "Get in-flight reports and reports completed within the last minute",
+        "description": "Live stage updates also stream over the `report_progress` Socket.IO event. Backends predating report progress answer `404` (which `api.getReportProgress()` normalizes to `null`).",
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.getReportProgress();"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active and recently finished report progress entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "content"
+                  ],
+                  "properties": {
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportProgress"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Backend predates report progress tracking.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/{localID}/progress": {
+      "post": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "updateReportProgress",
+        "summary": "Report uploader-side progress (ticketing, uploading, or failure)",
+        "parameters": [
+          {
+            "name": "localID",
+            "in": "path",
+            "required": true,
+            "description": "Report `localID`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportProgressUpdate"
+              },
+              "example": {
+                "stage": "uploading"
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.updateReportProgress('rep_01J9Z90000', { stage: 'uploading' });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Updated report progress state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown `localID` (`UNKNOWN_LOCAL_ID`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/{localID}/cancel": {
+      "post": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "cancelReport",
+        "summary": "Cancel an in-flight bug report before upload starts",
+        "description": "Once a report reaches `uploading` (or a final stage), cancellation answers `409` (`TOO_LATE_TO_CANCEL`). Cancelling an already-cancelled report is idempotent.",
+        "parameters": [
+          {
+            "name": "localID",
+            "in": "path",
+            "required": true,
+            "description": "Report `localID`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.cancelReport('rep_01J9Z90000');"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Cancelled report progress record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown `localID` (`UNKNOWN_LOCAL_ID`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Report is already uploading or finalized (`TOO_LATE_TO_CANCEL`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/list": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "getReports",
+        "summary": "List stored bug reports with pagination and optional FIQL filter",
+        "parameters": [
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 20
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": true,
+            "description": "Zero-based page index.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "Optional FIQL filter expression.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.getReports({ size: 20, page: 0 });"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated report metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedReportInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/draft/{localID}": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "getDraftReport",
+        "summary": "Download a collected draft report archive",
+        "parameters": [
+          {
+            "name": "localID",
+            "in": "path",
+            "required": true,
+            "description": "Draft report `localID`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.getDraftReport('rep_01J9Z90000');"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary report bundle (`Uint8Array`).",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Draft report not found (`UNKNOWN_LOCAL_ID`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "deleteDraftReport",
+        "summary": "Delete a draft bug report bundle",
+        "parameters": [
+          {
+            "name": "localID",
+            "in": "path",
+            "required": true,
+            "description": "Draft report `localID`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-badges": [
+          {
+            "name": "Destructive",
+            "position": "after",
+            "color": "#e34948"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst error = await api.deleteDraftReport('rep_01J9Z90000');"
+          }
+        ],
+        "x-meticulous-danger": "destructive",
+        "responses": {
+          "200": {
+            "description": "Draft report deleted."
+          },
+          "404": {
+            "description": "Draft report not found (`UNKNOWN_LOCAL_ID`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/draft/{id}": {
+      "put": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "updateReport",
+        "summary": "Update metadata on a draft bug report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Draft report `localID`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportDraftPatchRequest"
+              },
+              "example": {
+                "description": "Updated customer description",
+                "ticket": 1042
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst result = await api.updateReport('req_01J9Z8K3M4', { description: 'Updated customer description', ticket: 1042 });"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Updated draft report info.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportInfo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Report can no longer be modified (`FORBIDDEN_UPDATE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Draft report not found (`UNKNOWN_LOCAL_ID`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/submit": {
+      "post": {
+        "tags": [
+          "Reports"
+        ],
+        "operationId": "markSubmittedReport",
+        "summary": "Mark a draft bug report as uploaded and submitted",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitInfo"
+              },
+              "example": {
+                "localID": "rep_01J9Z90000",
+                "eventID": "5e2a4b8c9d0f4a1b8c3d2e1f0a9b8c7d",
+                "ticket": 1042
+              }
+            }
+          }
+        },
+        "x-badges": [
+          {
+            "name": "Changes the machine",
+            "position": "after",
+            "color": "#e09600"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "typescript",
+            "label": "TypeScript SDK (@meticulous-home/espresso-api)",
+            "source": "import Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(undefined, 'http://meticulous.local');\nconst error = await api.markSubmittedReport({\n  localID: 'rep_01J9Z90000',\n  eventID: '5e2a4b8c9d0f4a1b8c3d2e1f0a9b8c7d',\n  ticket: 1042\n});"
+          }
+        ],
+        "x-meticulous-danger": "caution",
+        "responses": {
+          "200": {
+            "description": "Report marked as submitted."
+          },
+          "404": {
+            "description": "Draft report not found (`UNKNOWN_LOCAL_ID`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Optional device token minted by `POST /api/v1/auth/token`. Required only when `require_authorization` is enabled on the machine."
+      }
+    },
+    "schemas": {
+      "AccessRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id to poll with GET /auth/request/<id>."
+          },
+          "expires_in": {
+            "type": "number",
+            "description": "Seconds the machine waits for someone to answer."
+          }
+        },
+        "required": [
+          "id",
+          "expires_in"
+        ],
+        "description": "202 response of POST /auth/request."
+      },
+      "AccessRequestStatus": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "denied"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "expired"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "approved"
+                ]
+              },
+              "code": {
+                "type": "string"
+              },
+              "expires_in": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "status",
+              "code",
+              "expires_in"
+            ]
+          }
+        ],
+        "description": "Response of GET /auth/request/<id>. Once approved it carries a pairing code\nto exchange through POST /auth/token."
+      },
+      "AcknowledgeNotificationRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "response"
+        ]
+      },
+      "ActionResponse": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "allowed_actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ActionType": {
+        "type": "string",
+        "enum": [
+          "start",
+          "stop",
+          "continue",
+          "reset",
+          "tare",
+          "preheat",
+          "calibration",
+          "scale_master_calibration"
+        ]
+      },
+      "APIError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "error",
+          "description"
+        ]
+      },
+      "APMode": {
+        "type": "string",
+        "enum": [
+          "AP",
+          "CLIENT"
+        ]
+      },
+      "AuthDevice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "description": "A paired device as the machine knows it."
+      },
+      "AuthErrorCode": {
+        "type": "string",
+        "enum": [
+          "UNAUTHORIZED",
+          "INVALID_CODE",
+          "INVALID_REQUEST",
+          "INVALID_MODE",
+          "LOCAL_ONLY",
+          "REQUEST_PENDING",
+          "TOO_MANY_ATTEMPTS",
+          "NOT_FOUND"
+        ],
+        "description": "`APIError.data.code` values returned by /auth and by the API guard."
+      },
+      "AuthPairingMode": {
+        "type": "string",
+        "enum": [
+          "new",
+          "grant"
+        ],
+        "description": "Who asks for a pairing code: `new` is the machine's own \"Pair a device\"\nscreen (local callers only), `grant` is an already paired device letting\nanother one in."
+      },
+      "BrightnessInterpolation": {
+        "type": "string",
+        "enum": [
+          "curve",
+          "linear"
+        ]
+      },
+      "BrightnessRequest": {
+        "type": "object",
+        "properties": {
+          "brightness": {
+            "type": "number"
+          },
+          "interpolation": {
+            "$ref": "#/components/schemas/BrightnessInterpolation"
+          },
+          "animation_time": {
+            "type": "number"
+          },
+          "screen_brightness": {
+            "type": "number",
+            "description": "A `screen_brightness` to use instead of the saved one for this fade only\n(a live preview); not saved."
+          }
+        },
+        "required": [
+          "brightness"
+        ]
+      },
+      "CreateReportRequest": {
+        "type": "object",
+        "properties": {
+          "issueTime": {
+            "type": "number"
+          },
+          "localID": {
+            "type": "string"
+          }
+        },
+        "description": "Body of POST /reports/create. Either `issueTime` for a report started on\nthe dial, or `localID` of a dispatched report (see `ReportDispatch`), whose\nissue time was stored with the dispatch. Never both."
+      },
+      "DefaultProfiles": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Profile"
+            }
+          },
+          "community": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Profile"
+            }
+          }
+        },
+        "required": [
+          "default",
+          "community"
+        ]
+      },
+      "DeviceInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "firmware": {
+            "type": "string"
+          },
+          "tare_behavior_supported": {
+            "type": "boolean"
+          },
+          "mainVoltage": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "batch_number": {
+            "type": "string"
+          },
+          "build_date": {
+            "type": "string"
+          },
+          "software_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image_build_channel": {
+            "type": "string"
+          },
+          "image_version": {
+            "type": "string"
+          },
+          "manufacturing": {
+            "type": "boolean"
+          },
+          "upgrade_first_boot": {
+            "type": "boolean"
+          },
+          "version_history": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "repository_info": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RepoInfo"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "hostname",
+          "firmware",
+          "mainVoltage",
+          "color",
+          "serial",
+          "batch_number",
+          "build_date",
+          "software_version",
+          "image_build_channel",
+          "image_version",
+          "manufacturing",
+          "upgrade_first_boot",
+          "version_history",
+          "repository_info"
+        ]
+      },
+      "Display": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "accentColor": {
+            "type": "string"
+          },
+          "shortDescription": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftInfo": {
+        "type": "object",
+        "properties": {
+          "localID": {
+            "type": "string"
+          },
+          "machineID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "localID",
+          "machineID"
+        ]
+      },
+      "Dynamics": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            }
+          },
+          "over": {
+            "$ref": "#/components/schemas/DynamicsInterpolationOverType"
+          },
+          "interpolation": {
+            "$ref": "#/components/schemas/DynamicsInterpolationType"
+          }
+        },
+        "required": [
+          "points",
+          "over",
+          "interpolation"
+        ]
+      },
+      "DynamicsInterpolationOverType": {
+        "type": "string",
+        "enum": [
+          "piston_position",
+          "time",
+          "weight"
+        ]
+      },
+      "DynamicsInterpolationType": {
+        "type": "string",
+        "enum": [
+          "none",
+          "linear",
+          "curve"
+        ]
+      },
+      "Element": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "options"
+        ]
+      },
+      "ExitTrigger": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ExitTriggerType"
+          },
+          "value": {
+            "$ref": "#/components/schemas/VariableOrValue"
+          },
+          "relative": {
+            "type": "boolean"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/ExitTriggerComparison"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ]
+      },
+      "ExitTriggerComparison": {
+        "type": "string",
+        "enum": [
+          ">=",
+          "<="
+        ]
+      },
+      "ExitTriggerType": {
+        "type": "string",
+        "enum": [
+          "time",
+          "weight",
+          "pressure",
+          "flow",
+          "piston_position",
+          "power",
+          "user_interaction"
+        ]
+      },
+      "HistoryDataPoint": {
+        "type": "object",
+        "properties": {
+          "shot": {
+            "type": "object",
+            "properties": {
+              "pressure": {
+                "type": "number"
+              },
+              "flow": {
+                "type": "number"
+              },
+              "weight": {
+                "type": "number"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "gravimetric_flow": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "pressure",
+              "flow",
+              "weight",
+              "temperature",
+              "gravimetric_flow"
+            ]
+          },
+          "time": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sensors": {
+            "type": "object",
+            "properties": {
+              "external_1": {
+                "type": "number"
+              },
+              "external_2": {
+                "type": "number"
+              },
+              "bar_up": {
+                "type": "number"
+              },
+              "bar_mid_up": {
+                "type": "number"
+              },
+              "bar_mid_down": {
+                "type": "number"
+              },
+              "bar_down": {
+                "type": "number"
+              },
+              "tube": {
+                "type": "number"
+              },
+              "valve": {
+                "type": "number"
+              },
+              "motor_position": {
+                "type": "number"
+              },
+              "motor_speed": {
+                "type": "number"
+              },
+              "motor_power": {
+                "type": "number"
+              },
+              "motor_current": {
+                "type": "number"
+              },
+              "bandheater_power": {
+                "type": "number"
+              },
+              "preassure_sensor": {
+                "type": "number"
+              },
+              "adc_0": {
+                "type": "number"
+              },
+              "adc_1": {
+                "type": "number"
+              },
+              "adc_2": {
+                "type": "number"
+              },
+              "adc_3": {
+                "type": "number"
+              },
+              "water_status": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "external_1",
+              "external_2",
+              "bar_up",
+              "bar_mid_up",
+              "bar_mid_down",
+              "bar_down",
+              "tube",
+              "valve",
+              "motor_position",
+              "motor_speed",
+              "motor_power",
+              "motor_current",
+              "bandheater_power",
+              "preassure_sensor",
+              "adc_0",
+              "adc_1",
+              "adc_2",
+              "adc_3",
+              "water_status"
+            ]
+          }
+        },
+        "required": [
+          "shot",
+          "time",
+          "status",
+          "sensors"
+        ]
+      },
+      "HistoryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "db_key": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "number"
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/HistoryProfile"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ShotRating"
+          },
+          "debug_file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryDataPoint"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "db_key",
+          "time",
+          "file",
+          "name",
+          "profile",
+          "data"
+        ]
+      },
+      "HistoryListingEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "db_key": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "number"
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/HistoryProfile"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ShotRating"
+          },
+          "debug_file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "id",
+          "db_key",
+          "time",
+          "file",
+          "name",
+          "profile",
+          "data"
+        ]
+      },
+      "HistoryListingResponse": {
+        "type": "object",
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryListingEntry"
+            }
+          }
+        },
+        "required": [
+          "history"
+        ]
+      },
+      "HistoryProfile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "display": {
+            "$ref": "#/components/schemas/Display"
+          },
+          "author": {
+            "type": "string"
+          },
+          "author_id": {
+            "type": "string"
+          },
+          "previous_authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviousAuthor"
+            }
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "final_weight": {
+            "type": "number"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Variable"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Stage"
+            }
+          },
+          "last_changed": {
+            "type": "number"
+          },
+          "db_key": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "author",
+          "author_id",
+          "previous_authors",
+          "temperature",
+          "final_weight",
+          "variables",
+          "stages",
+          "db_key"
+        ]
+      },
+      "HistoryResponse": {
+        "type": "object",
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            }
+          }
+        },
+        "required": [
+          "history"
+        ]
+      },
+      "HistorySearchRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "start_date": {
+            "type": "string"
+          },
+          "end_date": {
+            "type": "string"
+          },
+          "order_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "profile",
+                "date"
+              ]
+            }
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "max_results": {
+            "type": "number"
+          },
+          "dump_data": {
+            "type": "boolean"
+          }
+        },
+        "description": "Optional filters and sorting options for searching shot history."
+      },
+      "HistoryStats": {
+        "type": "object",
+        "properties": {
+          "totalSavedShots": {
+            "type": "number"
+          },
+          "byProfile": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "number"
+                },
+                "profileVersions": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "count",
+                "profileVersions"
+              ]
+            }
+          }
+        },
+        "required": [
+          "totalSavedShots",
+          "byProfile"
+        ]
+      },
+      "LastProfileIdent": {
+        "type": "object",
+        "properties": {
+          "load_time": {
+            "type": "number"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          }
+        },
+        "required": [
+          "load_time",
+          "profile"
+        ]
+      },
+      "Limit": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/LimitType"
+          },
+          "value": {
+            "$ref": "#/components/schemas/VariableOrValue"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ]
+      },
+      "LimitType": {
+        "type": "string",
+        "enum": [
+          "pressure",
+          "flow"
+        ]
+      },
+      "MachineAttachments": {
+        "type": "object",
+        "properties": {
+          "debugFiles": {
+            "type": "object",
+            "properties": {
+              "user": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "automatic": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "automatic"
+            ]
+          },
+          "machineLogs": {
+            "type": "boolean"
+          },
+          "machineInfo": {
+            "type": "boolean"
+          },
+          "machineStatus": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "debugFiles"
+        ]
+      },
+      "ManufacturingMenuItems": {
+        "type": "object",
+        "properties": {
+          "Elements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Element"
+            }
+          }
+        },
+        "required": [
+          "Elements"
+        ]
+      },
+      "ManufacturingSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "last_boot_mode": {
+            "type": "string"
+          },
+          "skip_stage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "last_boot_mode",
+          "skip_stage"
+        ]
+      },
+      "ManufacturingSettingsUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "last_boot_mode": {
+            "type": "string"
+          },
+          "skip_stage": {
+            "type": "boolean"
+          }
+        },
+        "description": "Subset of manufacturing settings to update."
+      },
+      "NotificationItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "responses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationResponse"
+            }
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "timestamp"
+        ]
+      },
+      "NotificationResponse": {
+        "type": "string"
+      },
+      "Option": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "value"
+        ]
+      },
+      "OSStatusResponse": {
+        "type": "object",
+        "properties": {
+          "progress": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "info": {
+            "type": "string"
+          }
+        }
+      },
+      "PaginatedReportInfo": {
+        "type": "object",
+        "required": [
+          "content",
+          "size",
+          "page",
+          "hasMore"
+        ],
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportInfo"
+            }
+          },
+          "size": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "description": "Paginated list of bug reports stored on the machine."
+      },
+      "PairingCodeResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "8 Crockford base32 characters, usually displayed as `ABCD-EFGH`."
+          },
+          "pair_url": {
+            "type": "string",
+            "description": "`http://<host>/#pair=<code>`, meant for QR codes."
+          },
+          "expires_in": {
+            "type": "number",
+            "description": "Seconds until the code expires."
+          }
+        },
+        "required": [
+          "code",
+          "pair_url",
+          "expires_in"
+        ],
+        "description": "Response of POST /auth/pairing."
+      },
+      "Point": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "$ref": "#/components/schemas/VariableOrValue"
+        }
+      },
+      "PreflightBlocker": {
+        "type": "string",
+        "enum": [
+          "NO_SERIAL_NUMBER",
+          "INSUFFICIENT_DISK_SPACE",
+          "COLLECTION_IN_PROGRESS",
+          "NETWORK_UNREACHABLE"
+        ]
+      },
+      "PreviousAuthor": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "author_id": {
+            "type": "string"
+          },
+          "profile_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "author_id",
+          "profile_id"
+        ]
+      },
+      "ProbeResult": {
+        "type": "object",
+        "properties": {
+          "reachable": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "latencyMs": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "reachable",
+          "status",
+          "latencyMs",
+          "error"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "display": {
+            "$ref": "#/components/schemas/Display"
+          },
+          "author": {
+            "type": "string"
+          },
+          "author_id": {
+            "type": "string"
+          },
+          "previous_authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviousAuthor"
+            }
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "final_weight": {
+            "type": "number"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Variable"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Stage"
+            }
+          },
+          "last_changed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "author",
+          "author_id",
+          "previous_authors",
+          "temperature",
+          "final_weight",
+          "variables",
+          "stages"
+        ]
+      },
+      "ProfileIdent": {
+        "type": "object",
+        "properties": {
+          "change_id": {
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          }
+        },
+        "required": [
+          "change_id",
+          "profile"
+        ]
+      },
+      "ProfileShortIdent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "id"
+        ]
+      },
+      "ProfileSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "display": {
+            "$ref": "#/components/schemas/Display"
+          },
+          "author": {
+            "type": "string"
+          },
+          "author_id": {
+            "type": "string"
+          },
+          "previous_authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviousAuthor"
+            }
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "final_weight": {
+            "type": "number"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Variable"
+            }
+          },
+          "last_changed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "author",
+          "author_id",
+          "previous_authors",
+          "temperature",
+          "final_weight",
+          "variables"
+        ],
+        "description": "Saved profile metadata without `stages`, returned by `GET /api/v1/profile/list` when `full=false`."
+      },
+      "RateShotResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "shot_id": {
+            "type": "number"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ShotRating"
+          }
+        },
+        "required": [
+          "status",
+          "shot_id",
+          "rating"
+        ]
+      },
+      "Regions": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Timezone"
+            }
+          }
+        }
+      },
+      "regionType": {
+        "type": "string",
+        "enum": [
+          "countries",
+          "cities"
+        ]
+      },
+      "RepoInfo": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch",
+          "commit"
+        ]
+      },
+      "ReportDispatch": {
+        "type": "object",
+        "properties": {
+          "localID": {
+            "type": "string",
+            "description": "Minted by POST /reports/request."
+          },
+          "ticket": {
+            "type": "number"
+          },
+          "issueTime": {
+            "type": "number",
+            "description": "Seconds since epoch. Defaults to the dispatch time on the backend."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "localID",
+          "ticket"
+        ],
+        "description": "Body of POST /reports/dispatch: hands a mobile report over to the dial."
+      },
+      "ReportDraftPatchRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dateAndTime": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "issueTime": {
+            "type": "number"
+          },
+          "attachments": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MachineAttachments"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "multimedia": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "machineID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseEventID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ticket": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "localID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set by GET /reports/list; backends that predate it omit it."
+          }
+        },
+        "description": "Fields to update on a local draft bug report."
+      },
+      "ReportErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_BODY",
+          "INVALID_LOCAL_ID",
+          "UNKNOWN_LOCAL_ID",
+          "FORBIDDEN_UPDATE",
+          "COLLECTION_IN_PROGRESS",
+          "INSUFFICIENT_DISK_SPACE",
+          "DUPLICATE_LOCAL_ID",
+          "REPORT_CANCELLED",
+          "TOO_LATE_TO_CANCEL",
+          "INTERNAL"
+        ]
+      },
+      "ReportInfo": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dateAndTime": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "issueTime": {
+            "type": "number"
+          },
+          "attachments": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MachineAttachments"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "multimedia": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "machineID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseEventID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ticket": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "localID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set by GET /reports/list; backends that predate it omit it."
+          }
+        },
+        "required": [
+          "dateAndTime",
+          "issueTime",
+          "machineID",
+          "localID"
+        ]
+      },
+      "ReportPreflight": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreflightBlocker"
+            }
+          },
+          "machineID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disk": {
+            "type": "object",
+            "properties": {
+              "freeBytes": {
+                "type": "number"
+              },
+              "requiredBytes": {
+                "type": "number"
+              },
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "freeBytes",
+              "requiredBytes",
+              "ok"
+            ]
+          },
+          "collectionInProgress": {
+            "type": "boolean"
+          },
+          "network": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProbeResult"
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "blockers",
+          "machineID",
+          "disk",
+          "collectionInProgress",
+          "network"
+        ]
+      },
+      "ReportProgress": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "localID": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "dial",
+              "mobile"
+            ],
+            "description": "Where the report was started."
+          },
+          "ticket": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReportStage"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportStage"
+            },
+            "description": "The non-final stages of this report, in order."
+          },
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "current": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "current",
+              "total"
+            ],
+            "description": "Debug shots copied so far, during `collecting_debug_shots`."
+          },
+          "cancellable": {
+            "type": "boolean",
+            "description": "False from `uploading` on, and once final."
+          },
+          "final": {
+            "type": "boolean",
+            "description": "True for `submitted`, `failed` and `cancelled`."
+          },
+          "failure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "description": "`code` is a BR-xx code when the uploader knows it, else INTERNAL."
+          },
+          "startedAt": {
+            "type": "number",
+            "description": "Seconds since epoch."
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "v",
+          "localID",
+          "origin",
+          "ticket",
+          "stage",
+          "stages",
+          "detail",
+          "cancellable",
+          "final",
+          "failure",
+          "startedAt",
+          "updatedAt"
+        ],
+        "description": "Payload of the `report_progress` socket event and of each entry of\nGET /reports/progress. Clients draw from `stages`, never from a hardcoded\nlist, and ignore fields and stages they do not know."
+      },
+      "ReportProgressUpdate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string",
+                "enum": [
+                  "ticketing",
+                  "uploading"
+                ]
+              }
+            },
+            "required": [
+              "stage"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "failed": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
+              }
+            },
+            "required": [
+              "failed"
+            ]
+          }
+        ],
+        "description": "Body of POST /reports/<localID>/progress: the stages only the uploader knows."
+      },
+      "ReportStage": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "preparing",
+          "fetching_machine_info",
+          "fetching_logs",
+          "fetching_machine_status",
+          "collecting_debug_shots",
+          "ticketing",
+          "compressing",
+          "uploading",
+          "finishing",
+          "submitted",
+          "failed",
+          "cancelled"
+        ],
+        "description": "A stage of a report on the machine, report progress contract v1. The\nnon-final ones run in this order; a report skips the ones its `stages`\nomit (`queued` for a Dial quick report, `ticketing` for a mobile one)."
+      },
+      "ReportStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "draft",
+          "submitted",
+          "cancelled"
+        ],
+        "description": "Where a report stands on the machine: queued for the dial, collected but\nnot sent, sent, or cancelled from either app before it was uploaded."
+      },
+      "ReverseScrolling": {
+        "type": "object",
+        "properties": {
+          "home": {
+            "type": "boolean"
+          },
+          "keyboard": {
+            "type": "boolean"
+          },
+          "menus": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "home",
+          "keyboard",
+          "menus"
+        ]
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "heat_on_boot": {
+            "type": "boolean"
+          },
+          "hostname_override": {
+            "type": "string"
+          },
+          "profile_order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allow_debug_sending": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "auto_preheat": {
+            "type": "number"
+          },
+          "auto_purge_after_shot": {
+            "type": "boolean"
+          },
+          "auto_start_shot": {
+            "type": "boolean"
+          },
+          "tare_behavior": {
+            "$ref": "#/components/schemas/TareBehavior"
+          },
+          "partial_retraction": {
+            "type": "number"
+          },
+          "disallow_firmware_flashing": {
+            "type": "boolean"
+          },
+          "disable_ui_features": {
+            "type": "boolean"
+          },
+          "enable_sounds": {
+            "type": "boolean"
+          },
+          "debug_shot_data_retention_days": {
+            "type": "number"
+          },
+          "idle_screen": {
+            "type": "string"
+          },
+          "reverse_scrolling": {
+            "$ref": "#/components/schemas/ReverseScrolling"
+          },
+          "heating_timeout": {
+            "type": "number"
+          },
+          "timezone_sync": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "update_channel": {
+            "type": "string"
+          },
+          "ssh_enabled": {
+            "type": "boolean"
+          },
+          "clock_format_24_hour": {
+            "type": "boolean"
+          },
+          "telemetry_service_enabled": {
+            "type": "boolean"
+          },
+          "shot_data_sharing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Opt-in anonymous upload of debug shot data. `null` means the user never\nanswered the prompt; older backends omit the key."
+          },
+          "report_contact_mail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Email support may reply to about bug reports. `null` or an empty string\nmeans the user never provided one; older backends omit the key."
+          },
+          "screen_brightness": {
+            "type": "number",
+            "description": "Fraction of the panel's maximum the awake screen uses, 0.01 to 1. Every\nbacklight level is scaled by it. Older backends omit the key."
+          },
+          "require_authorization": {
+            "type": "boolean",
+            "description": "Whether devices on the network need a pairing token to use the API. Can\nonly be changed on the machine itself; older backends omit the key."
+          }
+        },
+        "required": [
+          "heat_on_boot",
+          "hostname_override",
+          "profile_order",
+          "allow_debug_sending",
+          "auto_preheat",
+          "auto_purge_after_shot",
+          "auto_start_shot",
+          "partial_retraction",
+          "disallow_firmware_flashing",
+          "disable_ui_features",
+          "enable_sounds",
+          "debug_shot_data_retention_days",
+          "idle_screen",
+          "reverse_scrolling",
+          "heating_timeout",
+          "timezone_sync",
+          "time_zone",
+          "update_channel",
+          "ssh_enabled",
+          "telemetry_service_enabled"
+        ]
+      },
+      "SettingsUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "heat_on_boot": {
+            "type": "boolean"
+          },
+          "hostname_override": {
+            "type": "string"
+          },
+          "profile_order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allow_debug_sending": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "auto_preheat": {
+            "type": "number"
+          },
+          "auto_purge_after_shot": {
+            "type": "boolean"
+          },
+          "auto_start_shot": {
+            "type": "boolean"
+          },
+          "tare_behavior": {
+            "$ref": "#/components/schemas/TareBehavior"
+          },
+          "partial_retraction": {
+            "type": "number"
+          },
+          "disallow_firmware_flashing": {
+            "type": "boolean"
+          },
+          "disable_ui_features": {
+            "type": "boolean"
+          },
+          "enable_sounds": {
+            "type": "boolean"
+          },
+          "debug_shot_data_retention_days": {
+            "type": "number"
+          },
+          "idle_screen": {
+            "type": "string"
+          },
+          "reverse_scrolling": {
+            "$ref": "#/components/schemas/ReverseScrolling"
+          },
+          "heating_timeout": {
+            "type": "number"
+          },
+          "timezone_sync": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "update_channel": {
+            "type": "string"
+          },
+          "ssh_enabled": {
+            "type": "boolean"
+          },
+          "clock_format_24_hour": {
+            "type": "boolean"
+          },
+          "telemetry_service_enabled": {
+            "type": "boolean"
+          },
+          "shot_data_sharing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Opt-in anonymous upload of debug shot data. `null` means the user never\nanswered the prompt; older backends omit the key."
+          },
+          "report_contact_mail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Email support may reply to about bug reports. `null` or an empty string\nmeans the user never provided one; older backends omit the key."
+          },
+          "screen_brightness": {
+            "type": "number",
+            "description": "Fraction of the panel's maximum the awake screen uses, 0.01 to 1. Every\nbacklight level is scaled by it. Older backends omit the key."
+          },
+          "require_authorization": {
+            "type": "boolean",
+            "description": "Whether devices on the network need a pairing token to use the API. Can\nonly be changed on the machine itself; older backends omit the key."
+          }
+        },
+        "description": "Subset of user settings to update. Send only the keys to change; each value must match the stored type."
+      },
+      "ShotRating": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "like",
+          "dislike",
+          null
+        ]
+      },
+      "ShotRatingResponse": {
+        "type": "object",
+        "properties": {
+          "shot_id": {
+            "type": "number"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ShotRating"
+          }
+        },
+        "required": [
+          "shot_id",
+          "rating"
+        ]
+      },
+      "Stage": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/components/schemas/StageKey"
+          },
+          "temperature_delta": {
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/StageType"
+          },
+          "dynamics": {
+            "$ref": "#/components/schemas/Dynamics"
+          },
+          "exit_triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExitTrigger"
+            }
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Limit"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "key",
+          "type",
+          "dynamics"
+        ]
+      },
+      "StageKey": {
+        "type": "string"
+      },
+      "StageType": {
+        "type": "string",
+        "enum": [
+          "power",
+          "flow",
+          "pressure"
+        ]
+      },
+      "SubmitInfo": {
+        "type": "object",
+        "properties": {
+          "localID": {
+            "type": "string"
+          },
+          "eventID": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "submissionTime": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "localID",
+          "eventID"
+        ]
+      },
+      "TareBehavior": {
+        "type": "string",
+        "enum": [
+          "after_retraction",
+          "before_retraction"
+        ]
+      },
+      "TestType": {
+        "type": "string",
+        "enum": [
+          "speaker"
+        ]
+      },
+      "Timezone": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "TokenExchangeRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The pairing code; dashes, spaces and lowercase are accepted."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name shown on the machine for this device."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "TokenResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/AuthDevice"
+          }
+        },
+        "required": [
+          "token",
+          "device"
+        ],
+        "description": "Response of POST /auth/token."
+      },
+      "TokenValidation": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "description": "Whether the machine currently requires authorization."
+          },
+          "local": {
+            "type": "boolean",
+            "description": "Whether the request came from the machine itself."
+          },
+          "token_valid": {
+            "type": "boolean",
+            "description": "Whether the request carried a valid token."
+          },
+          "device": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuthDevice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device the token belongs to, `null` without a valid token."
+          }
+        },
+        "required": [
+          "required",
+          "local",
+          "token_valid",
+          "device"
+        ],
+        "description": "200 response of GET /auth/validate."
+      },
+      "UnlockErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_BODY",
+          "INVALID_UNLOCK_CODE",
+          "UNLOCK_THROTTLED"
+        ],
+        "description": "`APIError.data.code` values returned by POST /machine/unlock."
+      },
+      "UnlockMachineRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "UnlockMachineResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "update_channel": {
+            "type": "string"
+          },
+          "limited_access": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "update_channel",
+          "limited_access"
+        ]
+      },
+      "UploadReportEvent": {
+        "type": "object",
+        "properties": {
+          "localID": {
+            "type": "string"
+          },
+          "machineID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ticket": {
+            "type": "number"
+          },
+          "issueTime": {
+            "type": "number"
+          },
+          "requestTime": {
+            "type": "number",
+            "description": "When the dispatch reached the backend, seconds since epoch."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "localID",
+          "machineID",
+          "ticket",
+          "issueTime",
+          "requestTime",
+          "description",
+          "name",
+          "email"
+        ],
+        "description": "Payload of the `upload_report` socket event and of each entry returned by\nGET /reports/dispatch. The dial collects the report with `localID` and\nuploads it with this ticket and contact."
+      },
+      "Variable": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/components/schemas/VariableKey"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VariableType"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "key",
+          "type",
+          "value"
+        ]
+      },
+      "VariableKey": {
+        "type": "string"
+      },
+      "VariableOrValue": {
+        "oneOf": [
+          {
+            "type": "number"
+          },
+          {
+            "$ref": "#/components/schemas/VariableKey"
+          }
+        ]
+      },
+      "VariableType": {
+        "type": "string",
+        "enum": [
+          "power",
+          "flow",
+          "pressure",
+          "weight",
+          "time",
+          "piston_position"
+        ]
+      },
+      "WIFI_TYPE": {
+        "type": "string",
+        "enum": [
+          "PSK",
+          "802.1X",
+          "OPEN",
+          "WEP"
+        ]
+      },
+      "WiFiConfig": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/APMode"
+          },
+          "apName": {
+            "type": "string"
+          },
+          "apPassword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "apName",
+          "apPassword"
+        ]
+      },
+      "WiFiConfigUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/APMode"
+          },
+          "apName": {
+            "type": "string"
+          },
+          "apPassword": {
+            "type": "string"
+          }
+        },
+        "description": "Wi-Fi mode or hotspot configuration fields to change."
+      },
+      "WiFiCredentials": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WifiWpaEnterpriseCredentials"
+          },
+          {
+            "$ref": "#/components/schemas/WifiOpenCredentials"
+          },
+          {
+            "$ref": "#/components/schemas/WifiWpaPskCredentials"
+          }
+        ]
+      },
+      "WiFiNetwork": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/WIFI_TYPE"
+          },
+          "security": {
+            "type": "string"
+          },
+          "ssid": {
+            "type": "string"
+          },
+          "signal": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "in_use": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ssid",
+          "signal",
+          "rate",
+          "in_use"
+        ]
+      },
+      "WifiOpenCredentials": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "OPEN"
+            ]
+          },
+          "security": {
+            "type": "string"
+          },
+          "ssid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ssid",
+          "type"
+        ]
+      },
+      "WifiStatus": {
+        "type": "object",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/WiFiConfig"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WifiSystemStatus"
+          },
+          "known_wifis": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/WiFiCredentials"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "config",
+          "status",
+          "known_wifis"
+        ]
+      },
+      "WifiSystemStatus": {
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "connection_name": {
+            "type": "string"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mac": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "connected",
+          "connection_name",
+          "gateway",
+          "routes",
+          "ips",
+          "dns",
+          "mac",
+          "hostname",
+          "domains"
+        ]
+      },
+      "WifiWpaEnterpriseCredentials": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "802.1X"
+            ]
+          },
+          "security": {
+            "type": "string"
+          },
+          "ssid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ssid",
+          "type"
+        ]
+      },
+      "WifiWpaPskCredentials": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "PSK"
+            ]
+          },
+          "security": {
+            "type": "string"
+          },
+          "ssid": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ssid",
+          "type",
+          "password"
+        ]
+      }
+    }
+  }
+}

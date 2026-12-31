@@ -1,0 +1,1548 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Meticulous Espresso Machine Realtime API (Socket.IO)",
+    "version": "0.21.0",
+    "summary": "Socket.IO realtime event contract of meticulous-backend, generated from @meticulous-home/espresso-api.",
+    "description": "Realtime Socket.IO v4 interface served at `/socket.io/` on the machine (`io(\"http://<machine-ip>\")`).\n\n### Direction convention\n- **`RECEIVE` operations (`ServerToClientEvents`):** Events emitted by the machine that your client subscribes to with `socket.on(event, handler)`.\n- **`SEND` operations (`ClientToServerEvents`):** Events your client sends to the machine with `socket.emit(event, payload)`.\n\n### Device authorization handshake\nWhen `require_authorization` is enabled on the machine, pass your bearer token in the Socket.IO handshake `auth` payload: `io(serverURL, { auth: { token } })`.",
+    "license": {
+      "name": "GPL-3.0-only",
+      "url": "https://www.gnu.org/licenses/gpl-3.0.html"
+    },
+    "tags": [
+      {
+        "name": "Live Telemetry",
+        "description": "High-frequency brew status, sensor frames, heater countdowns, and legacy telemetry views streamed by the machine."
+      },
+      {
+        "name": "Machine Control",
+        "description": "Client-to-machine commands and physical encoder/button input events."
+      },
+      {
+        "name": "Profiles & UI Sync",
+        "description": "Profile CRUD notifications and synchronized Dial/App profile hover events."
+      },
+      {
+        "name": "System & Notifications",
+        "description": "Interactive notifications, settings-change signals, and OS OTA update progress."
+      },
+      {
+        "name": "Reports",
+        "description": "Mobile-to-Dial bug-report dispatch and live collection/upload progress events."
+      }
+    ]
+  },
+  "defaultContentType": "application/json",
+  "servers": {
+    "machineLan": {
+      "host": "{host}",
+      "pathname": "/socket.io",
+      "protocol": "ws",
+      "description": "Socket.IO v4 endpoint proxied by nginx on the machine (HTTP polling upgrade to WebSocket).",
+      "variables": {
+        "host": {
+          "default": "meticulous.local",
+          "description": "Machine hostname or LAN IP (e.g. `10.10.0.42`)."
+        }
+      }
+    }
+  },
+  "channels": {
+    "status": {
+      "address": "status",
+      "title": "Channel: status",
+      "summary": "Receive live machine state, active profile timers, setpoints, and brew sensors",
+      "description": "Socket.IO event channel `status` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": {
+        "StatusMessage": {
+          "$ref": "#/components/messages/StatusMessage"
+        }
+      }
+    },
+    "sensors": {
+      "address": "sensors",
+      "title": "Channel: sensors",
+      "summary": "Receive the full realtime thermistor, motor, band-heater, and Kalman scale frame",
+      "description": "Socket.IO event channel `sensors` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": {
+        "MachineSensorsMessage": {
+          "$ref": "#/components/messages/MachineSensorsMessage"
+        }
+      }
+    },
+    "heater_status": {
+      "address": "heater_status",
+      "title": "Channel: heater_status",
+      "summary": "Receive remaining preheat seconds",
+      "description": "Socket.IO event channel `heater_status` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": {
+        "HeaterStatusMessage": {
+          "$ref": "#/components/messages/HeaterStatusMessage"
+        }
+      }
+    },
+    "communication": {
+      "address": "communication",
+      "title": "Channel: communication",
+      "summary": "Receive legacy pressure and raw ADC channel readings",
+      "description": "Socket.IO event channel `communication` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": {
+        "CommunicationMessage": {
+          "$ref": "#/components/messages/CommunicationMessage"
+        }
+      }
+    },
+    "actuators": {
+      "address": "actuators",
+      "title": "Channel: actuators",
+      "summary": "Receive legacy motor position, speed, power, current, and band-heater power",
+      "description": "Socket.IO event channel `actuators` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": {
+        "ActuatorsMessage": {
+          "$ref": "#/components/messages/ActuatorsMessage"
+        }
+      }
+    },
+    "button": {
+      "address": "button",
+      "title": "Channel: button",
+      "summary": "Receive rotary encoder, tare, and context button events",
+      "description": "Socket.IO event channel `button` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Machine Control"
+        }
+      ],
+      "messages": {
+        "ButtonEventMessage": {
+          "$ref": "#/components/messages/ButtonEventMessage"
+        }
+      }
+    },
+    "action": {
+      "address": "action",
+      "title": "Channel: action",
+      "summary": "Send a machine control action over Socket.IO",
+      "description": "Socket.IO event channel `action` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Machine Control"
+        }
+      ],
+      "messages": {
+        "SocketActionMessage": {
+          "$ref": "#/components/messages/SocketActionMessage"
+        }
+      }
+    },
+    "calibrate": {
+      "address": "calibrate",
+      "title": "Channel: calibrate",
+      "summary": "Send a calibration command string to the backend",
+      "description": "Socket.IO event channel `calibrate` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Machine Control"
+        }
+      ],
+      "messages": {
+        "CalibrateCommandMessage": {
+          "$ref": "#/components/messages/CalibrateCommandMessage"
+        }
+      }
+    },
+    "profile": {
+      "address": "profile",
+      "title": "Channel: profile",
+      "summary": "Receive notifications when a profile is created, updated, deleted, reloaded, or loaded",
+      "description": "Socket.IO event channel `profile` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Profiles & UI Sync"
+        }
+      ],
+      "messages": {
+        "ProfileUpdateMessage": {
+          "$ref": "#/components/messages/ProfileUpdateMessage"
+        }
+      }
+    },
+    "profileHover": {
+      "address": "profileHover",
+      "title": "Channel: profileHover",
+      "summary": "Receive the currently highlighted profile from the Dial, mobile app, or backend",
+      "description": "Socket.IO event channel `profileHover` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Profiles & UI Sync"
+        }
+      ],
+      "messages": {
+        "ProfileHoverMessage": {
+          "$ref": "#/components/messages/ProfileHoverMessage"
+        }
+      }
+    },
+    "notification": {
+      "address": "notification",
+      "title": "Channel: notification",
+      "summary": "Receive a JSON-encoded NotificationItem prompt from the machine",
+      "description": "Socket.IO event channel `notification` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "System & Notifications"
+        }
+      ],
+      "messages": {
+        "NotificationInboundMessage": {
+          "$ref": "#/components/messages/NotificationInboundMessage"
+        },
+        "NotificationAckMessage": {
+          "$ref": "#/components/messages/NotificationAckMessage"
+        }
+      }
+    },
+    "OSUpdate": {
+      "address": "OSUpdate",
+      "title": "Channel: OSUpdate",
+      "summary": "Receive live RAUC / OS OTA download and installation progress",
+      "description": "Socket.IO event channel `OSUpdate` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "System & Notifications"
+        }
+      ],
+      "messages": {
+        "OSUpdateMessage": {
+          "$ref": "#/components/messages/OSUpdateMessage"
+        }
+      }
+    },
+    "settings": {
+      "address": "settings",
+      "title": "Channel: settings",
+      "summary": "Receive an empty signal whenever settings change on the machine",
+      "description": "Socket.IO event channel `settings` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "System & Notifications"
+        }
+      ],
+      "messages": {
+        "SettingsChangedMessage": {
+          "$ref": "#/components/messages/SettingsChangedMessage"
+        }
+      }
+    },
+    "upload_report": {
+      "address": "upload_report",
+      "title": "Channel: upload_report",
+      "summary": "Receive a mobile bug-report dispatch queued for the Dial to collect and upload",
+      "description": "Socket.IO event channel `upload_report` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Reports"
+        }
+      ],
+      "messages": {
+        "UploadReportMessage": {
+          "$ref": "#/components/messages/UploadReportMessage"
+        }
+      }
+    },
+    "report_progress": {
+      "address": "report_progress",
+      "title": "Channel: report_progress",
+      "summary": "Receive live stage transitions for in-flight bug reports",
+      "description": "Socket.IO event channel `report_progress` on `/socket.io`.",
+      "tags": [
+        {
+          "name": "Reports"
+        }
+      ],
+      "messages": {
+        "ReportProgressMessage": {
+          "$ref": "#/components/messages/ReportProgressMessage"
+        }
+      }
+    }
+  },
+  "operations": {
+    "onStatus": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/status"
+      },
+      "title": "Brew & machine status (status)",
+      "summary": "Receive live machine state, active profile timers, setpoints, and brew sensors",
+      "description": "Streamed continuously while connected (`MachineDataClientOptions.onStatus`). Carries pressure (`p`), flow (`f`), weight (`w`), temperature (`t`), gravimetric flow (`g`), current `MachineState`, and active controller setpoints.\n\n```ts\nimport Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(\n  {\n    onStatus: (data) => {\n      console.log(data);\n    }\n  },\n  'http://meticulous.local'\n);\napi.connectToSocket();\n```",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/status/messages/StatusMessage"
+        }
+      ]
+    },
+    "onSensors": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/sensors"
+      },
+      "title": "Full ESP32 sensor frame (sensors)",
+      "summary": "Receive the full realtime thermistor, motor, band-heater, and Kalman scale frame",
+      "description": "Full diagnostic sensor frame from the ESP32 (`ServerToClientEvents.sensors`). Supersedes the legacy partial `Temperatures`, `Communication`, and `Actuators` views.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('sensors', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/sensors/messages/MachineSensorsMessage"
+        }
+      ]
+    },
+    "onHeaterStatus": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/heater_status"
+      },
+      "title": "Preheat countdown (heater_status)",
+      "summary": "Receive remaining preheat seconds",
+      "description": "Emitted during preheat with the remaining time in seconds (`HeaterStatus`).\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('heater_status', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/heater_status/messages/HeaterStatusMessage"
+        }
+      ]
+    },
+    "onCommunication": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/communication"
+      },
+      "title": "ADC & pressure frame (communication, legacy)",
+      "summary": "Receive legacy pressure and raw ADC channel readings",
+      "description": "Legacy Socket.IO listener registered by `Api.connectToSocket()` when `options.onCommunication` is provided. Prefer `sensors` (`MachineSensors`) for new integrations.\n\n```ts\nimport Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(\n  {\n    onCommunication: (data) => {\n      console.log(data);\n    }\n  },\n  'http://meticulous.local'\n);\napi.connectToSocket();\n```",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/communication/messages/CommunicationMessage"
+        }
+      ]
+    },
+    "onActuators": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/actuators"
+      },
+      "title": "Motor & heater telemetry (actuators, legacy)",
+      "summary": "Receive legacy motor position, speed, power, current, and band-heater power",
+      "description": "Legacy Socket.IO listener registered by `Api.connectToSocket()` when `options.onActuators` is provided. Prefer `sensors` (`MachineSensors`) for new integrations.\n\n```ts\nimport Api from '@meticulous-home/espresso-api';\n\nconst api = new Api(\n  {\n    onActuators: (data) => {\n      console.log(data);\n    }\n  },\n  'http://meticulous.local'\n);\napi.connectToSocket();\n```",
+      "tags": [
+        {
+          "name": "Live Telemetry"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/actuators/messages/ActuatorsMessage"
+        }
+      ]
+    },
+    "onButton": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/button"
+      },
+      "title": "Physical encoder & button input (button)",
+      "summary": "Receive rotary encoder, tare, and context button events",
+      "description": "Emitted whenever the physical rotary dial, tare button, or context button on the machine is rotated, pressed, double-pressed, or held.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('button', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "Machine Control"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/button/messages/ButtonEventMessage"
+        }
+      ]
+    },
+    "emitAction": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/action"
+      },
+      "title": "Trigger machine action (action)",
+      "summary": "Send a machine control action over Socket.IO",
+      "description": "> **Changes the machine**\n\nSocket.IO counterpart to `/api/v1/action/{action}`. Accepts `SocketActionType` values (`start`, `stop`, `tare`, `scale_master_calibration`, `preheat`, `continue`, `finish`, `home`, `purge`, `abort`).\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.emit('action', 'tare');\n```",
+      "tags": [
+        {
+          "name": "Machine Control"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/action/messages/SocketActionMessage"
+        }
+      ]
+    },
+    "emitCalibrate": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/calibrate"
+      },
+      "title": "Calibration command (calibrate)",
+      "summary": "Send a calibration command string to the backend",
+      "description": "> **Changes the machine**\n\nEmits a calibration command payload to the machine backend.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.emit('calibrate', '<payload>');\n```",
+      "tags": [
+        {
+          "name": "Machine Control"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/calibrate/messages/CalibrateCommandMessage"
+        }
+      ]
+    },
+    "onProfile": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/profile"
+      },
+      "title": "Profile change event (profile)",
+      "summary": "Receive notifications when a profile is created, updated, deleted, reloaded, or loaded",
+      "description": "Emitted whenever saved profiles or the currently loaded profile change on the machine.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('profile', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "Profiles & UI Sync"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/profile/messages/ProfileUpdateMessage"
+        }
+      ]
+    },
+    "onProfileHover": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/profileHover"
+      },
+      "title": "Receive profile hover sync (profileHover)",
+      "summary": "Receive the currently highlighted profile from the Dial, mobile app, or backend",
+      "description": "The backend re-emits any client's `profileHover` event to every other connected client and sends its current selection (`from: 'backend'`) on initial connect.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('profileHover', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "Profiles & UI Sync"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/profileHover/messages/ProfileHoverMessage"
+        }
+      ]
+    },
+    "emitProfileHover": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/profileHover"
+      },
+      "title": "Broadcast profile hover (profileHover)",
+      "summary": "Broadcast which profile this client is focusing or scrolling through",
+      "description": "Sends a `ProfileHoverEvent` to synchronize profile selection across connected UIs.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.emit('profileHover', {\n  id: '8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42',\n  from: 'app',\n  type: 'focus'\n});\n```",
+      "tags": [
+        {
+          "name": "Profiles & UI Sync"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/profileHover/messages/ProfileHoverMessage"
+        }
+      ]
+    },
+    "onNotification": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/notification"
+      },
+      "title": "Receive notification (notification)",
+      "summary": "Receive a JSON-encoded NotificationItem prompt from the machine",
+      "description": "Note: on the wire, `ServerToClientEvents.notification` delivers a JSON-encoded string representing a `NotificationItem` object.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('notification', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "System & Notifications"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/notification/messages/NotificationInboundMessage"
+        }
+      ]
+    },
+    "emitNotificationAck": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/notification"
+      },
+      "title": "Acknowledge notification (notification)",
+      "summary": "Send a JSON-encoded AcknowledgeNotificationRequest over Socket.IO",
+      "description": "> **Changes the machine**\n\nOn the wire, `ClientToServerEvents.notification` expects a JSON-encoded string of `AcknowledgeNotificationRequest` (`{id, response}`).\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.emit('notification', '{\"id\":\"notif_01\",\"response\":\"Ok\"}');\n```",
+      "tags": [
+        {
+          "name": "System & Notifications"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/notification/messages/NotificationAckMessage"
+        }
+      ]
+    },
+    "onOSUpdate": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/OSUpdate"
+      },
+      "title": "OS update progress (OSUpdate)",
+      "summary": "Receive live RAUC / OS OTA download and installation progress",
+      "description": "Streams `OSStatusResponse` updates while the machine downloads or installs a system image.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('OSUpdate', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "System & Notifications"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/OSUpdate/messages/OSUpdateMessage"
+        }
+      ]
+    },
+    "onSettingsChanged": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/settings"
+      },
+      "title": "Settings changed signal (settings)",
+      "summary": "Receive an empty signal whenever settings change on the machine",
+      "description": "Payload is an empty object `{}`; re-fetch `GET /api/v1/settings` upon receipt to read the updated settings.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('settings', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "System & Notifications"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/settings/messages/SettingsChangedMessage"
+        }
+      ]
+    },
+    "onUploadReport": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/upload_report"
+      },
+      "title": "Report dispatched to Dial (upload_report)",
+      "summary": "Receive a mobile bug-report dispatch queued for the Dial to collect and upload",
+      "description": "Emitted by `POST /api/v1/reports/dispatch` so the Dial collects the draft bundle for `localID` and uploads it.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('upload_report', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "Reports"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/upload_report/messages/UploadReportMessage"
+        }
+      ]
+    },
+    "onReportProgress": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/report_progress"
+      },
+      "title": "Report stage progress (report_progress)",
+      "summary": "Receive live stage transitions for in-flight bug reports",
+      "description": "Emitted whenever an in-flight bug report changes stage, updates `collecting_debug_shots` counts, finishes, fails, or is cancelled.\n\n```ts\nimport Api, {\n  ClientToServerEvents,\n  ServerToClientEvents\n} from '@meticulous-home/espresso-api';\nimport { Socket } from 'socket.io-client';\n\nconst api = new Api(undefined, 'http://meticulous.local');\napi.connectToSocket();\n\nconst socket = api.getSocket() as Socket<\n  ServerToClientEvents,\n  ClientToServerEvents\n>;\nsocket.on('report_progress', (data) => {\n  console.log(data);\n});\n```",
+      "tags": [
+        {
+          "name": "Reports"
+        }
+      ],
+      "messages": [
+        {
+          "$ref": "#/channels/report_progress/messages/ReportProgressMessage"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "StatusMessage": {
+        "name": "status",
+        "title": "Brew & machine status (status)",
+        "summary": "Receive live machine state, active profile timers, setpoints, and brew sensors",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/StatusData"
+        },
+        "examples": [
+          {
+            "name": "StatusMessageExample",
+            "payload": {
+              "name": "idle",
+              "sensors": {
+                "p": 0,
+                "f": 0,
+                "w": 0.1,
+                "t": 90.2,
+                "g": 0
+              },
+              "time": 0,
+              "profile_time": 0,
+              "profile": "Classic 9 bar espresso",
+              "loaded_profile": "Classic 9 bar espresso",
+              "id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42",
+              "state": "idle",
+              "extracting": false,
+              "setpoints": {
+                "temperature": 90
+              }
+            }
+          }
+        ]
+      },
+      "MachineSensorsMessage": {
+        "name": "sensors",
+        "title": "Full ESP32 sensor frame (sensors)",
+        "summary": "Receive the full realtime thermistor, motor, band-heater, and Kalman scale frame",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/MachineSensors"
+        }
+      },
+      "HeaterStatusMessage": {
+        "name": "heater_status",
+        "title": "Preheat countdown (heater_status)",
+        "summary": "Receive remaining preheat seconds",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/HeaterStatus"
+        },
+        "examples": [
+          {
+            "name": "HeaterStatusMessageExample",
+            "payload": 45
+          }
+        ]
+      },
+      "CommunicationMessage": {
+        "name": "communication",
+        "title": "ADC & pressure frame (communication, legacy)",
+        "summary": "Receive legacy pressure and raw ADC channel readings",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/Communication"
+        }
+      },
+      "ActuatorsMessage": {
+        "name": "actuators",
+        "title": "Motor & heater telemetry (actuators, legacy)",
+        "summary": "Receive legacy motor position, speed, power, current, and band-heater power",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/Actuators"
+        }
+      },
+      "ButtonEventMessage": {
+        "name": "button",
+        "title": "Physical encoder & button input (button)",
+        "summary": "Receive rotary encoder, tare, and context button events",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/ButtonEvent"
+        },
+        "examples": [
+          {
+            "name": "ButtonEventMessageExample",
+            "payload": {
+              "type": "ENCODER_CLOCKWISE",
+              "time_since_last_event": 120
+            }
+          }
+        ]
+      },
+      "SocketActionMessage": {
+        "name": "action",
+        "title": "Trigger machine action (action)",
+        "summary": "Send a machine control action over Socket.IO",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/SocketActionType"
+        },
+        "examples": [
+          {
+            "name": "SocketActionMessageExample",
+            "payload": "tare"
+          }
+        ]
+      },
+      "CalibrateCommandMessage": {
+        "name": "calibrate",
+        "title": "Calibration command (calibrate)",
+        "summary": "Send a calibration command string to the backend",
+        "contentType": "application/json",
+        "payload": {
+          "type": "string"
+        }
+      },
+      "ProfileUpdateMessage": {
+        "name": "profile",
+        "title": "Profile change event (profile)",
+        "summary": "Receive notifications when a profile is created, updated, deleted, reloaded, or loaded",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/ProfileUpdate"
+        },
+        "examples": [
+          {
+            "name": "ProfileUpdateMessageExample",
+            "payload": {
+              "change": "load",
+              "profile_id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42"
+            }
+          }
+        ]
+      },
+      "ProfileHoverMessage": {
+        "name": "profileHover",
+        "title": "Broadcast profile hover (profileHover)",
+        "summary": "Broadcast which profile this client is focusing or scrolling through",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/ProfileHoverEvent"
+        },
+        "examples": [
+          {
+            "name": "ProfileHoverMessageExample",
+            "payload": {
+              "id": "8b0d2f3e-5a41-4c6e-9d27-1f3a6b9c0e42",
+              "from": "app",
+              "type": "focus"
+            }
+          }
+        ]
+      },
+      "NotificationInboundMessage": {
+        "name": "notification",
+        "title": "Receive notification (notification)",
+        "summary": "Receive a JSON-encoded NotificationItem prompt from the machine",
+        "contentType": "application/json",
+        "payload": {
+          "type": "string",
+          "description": "JSON-encoded `NotificationItem` (`{id, message, image?, responses?, timestamp}`)."
+        },
+        "examples": [
+          {
+            "name": "NotificationInboundMessageExample",
+            "payload": "{\"id\":\"notif_01\",\"message\":\"Water tank is empty\",\"responses\":[\"Ok\"],\"timestamp\":\"2026-10-23T18:30:00Z\"}"
+          }
+        ]
+      },
+      "NotificationAckMessage": {
+        "name": "notification",
+        "title": "Acknowledge notification (notification)",
+        "summary": "Send a JSON-encoded AcknowledgeNotificationRequest over Socket.IO",
+        "contentType": "application/json",
+        "payload": {
+          "type": "string",
+          "description": "JSON-encoded `AcknowledgeNotificationRequest` (`{id, response}`)."
+        },
+        "examples": [
+          {
+            "name": "NotificationAckMessageExample",
+            "payload": "{\"id\":\"notif_01\",\"response\":\"Ok\"}"
+          }
+        ]
+      },
+      "OSUpdateMessage": {
+        "name": "OSUpdate",
+        "title": "OS update progress (OSUpdate)",
+        "summary": "Receive live RAUC / OS OTA download and installation progress",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/OSStatusResponse"
+        },
+        "examples": [
+          {
+            "name": "OSUpdateMessageExample",
+            "payload": {
+              "progress": 65,
+              "status": "DOWNLOADING",
+              "info": "Downloading bundle"
+            }
+          }
+        ]
+      },
+      "SettingsChangedMessage": {
+        "name": "settings",
+        "title": "Settings changed signal (settings)",
+        "summary": "Receive an empty signal whenever settings change on the machine",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Empty object `{}` signaling that settings changed."
+        },
+        "examples": [
+          {
+            "name": "SettingsChangedMessageExample",
+            "payload": {}
+          }
+        ]
+      },
+      "UploadReportMessage": {
+        "name": "upload_report",
+        "title": "Report dispatched to Dial (upload_report)",
+        "summary": "Receive a mobile bug-report dispatch queued for the Dial to collect and upload",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/UploadReportEvent"
+        }
+      },
+      "ReportProgressMessage": {
+        "name": "report_progress",
+        "title": "Report stage progress (report_progress)",
+        "summary": "Receive live stage transitions for in-flight bug reports",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/ReportProgress"
+        }
+      }
+    },
+    "schemas": {
+      "AcknowledgeNotificationRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "response"
+        ]
+      },
+      "Actuators": {
+        "type": "object",
+        "properties": {
+          "m_pos": {
+            "type": "number"
+          },
+          "m_spd": {
+            "type": "number"
+          },
+          "m_pwr": {
+            "type": "number"
+          },
+          "m_cur": {
+            "type": "number"
+          },
+          "bh_pwr": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "m_pos",
+          "m_spd",
+          "m_pwr",
+          "m_cur",
+          "bh_pwr"
+        ]
+      },
+      "BrewType": {
+        "type": "string",
+        "enum": [
+          "espresso",
+          "pour_over"
+        ]
+      },
+      "ButtonEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ButtonEventType"
+          },
+          "time_since_last_event": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "time_since_last_event"
+        ],
+        "description": "Payload of the `button` socket event (physical dial and tare buttons)."
+      },
+      "ButtonEventType": {
+        "type": "string",
+        "enum": [
+          "ENCODER_CLOCKWISE",
+          "ENCODER_COUNTERCLOCKWISE",
+          "ENCODER_PUSH",
+          "ENCODER_DOUBLE",
+          "ENCODER_LONG",
+          "TARE",
+          "TARE_DOUBLE",
+          "TARE_LONG",
+          "TARE_SUPER_LONG",
+          "CONTEXT",
+          "ENCODER_PRESSED",
+          "ENCODER_RELEASED",
+          "TARE_PRESSED",
+          "TARE_RELEASED",
+          "CONTEXT_PRESSED",
+          "CONTEXT_RELEASED",
+          "UNKNOWN"
+        ]
+      },
+      "Communication": {
+        "type": "object",
+        "properties": {
+          "p": {
+            "type": "number"
+          },
+          "a_0": {
+            "type": "number"
+          },
+          "a_1": {
+            "type": "number"
+          },
+          "a_2": {
+            "type": "number"
+          },
+          "a_3": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "p",
+          "a_0",
+          "a_1",
+          "a_2",
+          "a_3"
+        ]
+      },
+      "HeaterStatus": {
+        "type": "number",
+        "description": "Payload of the `heater_status` socket event: preheat seconds remaining."
+      },
+      "MachineSensors": {
+        "type": "object",
+        "properties": {
+          "t_ext_1": {
+            "type": "number"
+          },
+          "t_ext_2": {
+            "type": "number"
+          },
+          "t_bar_up": {
+            "type": "number"
+          },
+          "t_bar_mu": {
+            "type": "number"
+          },
+          "t_bar_md": {
+            "type": "number"
+          },
+          "t_bar_down": {
+            "type": "number"
+          },
+          "t_tube": {
+            "type": "number"
+          },
+          "t_motor_temp": {
+            "type": "number"
+          },
+          "lam_temp": {
+            "type": "number"
+          },
+          "p": {
+            "type": "number"
+          },
+          "a_0": {
+            "type": "number"
+          },
+          "a_1": {
+            "type": "number"
+          },
+          "a_2": {
+            "type": "number"
+          },
+          "a_3": {
+            "type": "number"
+          },
+          "m_pos": {
+            "type": "number"
+          },
+          "m_spd": {
+            "type": "number"
+          },
+          "m_pwr": {
+            "type": "number"
+          },
+          "m_cur": {
+            "type": "number"
+          },
+          "bh_pwr": {
+            "type": "number"
+          },
+          "bh_cur": {
+            "type": "number"
+          },
+          "w_stat": {
+            "type": "boolean"
+          },
+          "motor_temp": {
+            "type": "number"
+          },
+          "weight_pred": {
+            "type": "number"
+          },
+          "weight_kalman": {
+            "type": "number",
+            "description": "Tared weight after the Kalman filter. Absent on older backends."
+          },
+          "weight_pred_kalman": {
+            "type": "number",
+            "description": "Kalman weight plus its dripping prediction. Absent on older backends."
+          }
+        },
+        "required": [
+          "t_ext_1",
+          "t_ext_2",
+          "t_bar_up",
+          "t_bar_mu",
+          "t_bar_md",
+          "t_bar_down",
+          "t_tube",
+          "t_motor_temp",
+          "lam_temp",
+          "p",
+          "a_0",
+          "a_1",
+          "a_2",
+          "a_3",
+          "m_pos",
+          "m_spd",
+          "m_pwr",
+          "m_cur",
+          "bh_pwr",
+          "bh_cur",
+          "w_stat",
+          "motor_temp",
+          "weight_pred"
+        ],
+        "description": "Payload of the `sensors` socket event: the full ESP32 sensor frame.\n`Temperatures`, `Communication` and `Actuators` are legacy partial views\nof it."
+      },
+      "MachineState": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "purge",
+          "home",
+          "brewing",
+          "error"
+        ]
+      },
+      "NotificationItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "responses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationResponse"
+            }
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "timestamp"
+        ]
+      },
+      "NotificationResponse": {
+        "type": "string"
+      },
+      "OSStatusResponse": {
+        "type": "object",
+        "properties": {
+          "progress": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "info": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileEvent": {
+        "type": "string",
+        "enum": [
+          "create",
+          "update",
+          "delete",
+          "full_reload",
+          "load"
+        ]
+      },
+      "ProfileHoverEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ProfileHoverSource"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ProfileHoverType"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "type"
+        ],
+        "description": "Payload of the `profileHover` socket event (both directions) and of\nGET /profile/selected. The backend re-emits a client's hover to every other\nclient and sends its own with `from: 'backend'` on connect."
+      },
+      "ProfileHoverSource": {
+        "type": "string",
+        "enum": [
+          "dial",
+          "app",
+          "backend"
+        ]
+      },
+      "ProfileHoverType": {
+        "type": "string",
+        "enum": [
+          "focus",
+          "scroll"
+        ]
+      },
+      "ProfileUpdate": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/ProfileEvent"
+          },
+          "profile_id": {
+            "type": "string"
+          },
+          "change_id": {
+            "type": "string"
+          },
+          "brew_type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BrewType"
+              }
+            ],
+            "description": "Only present on pour-over profile events."
+          }
+        },
+        "required": [
+          "change"
+        ]
+      },
+      "ReportProgress": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "localID": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "dial",
+              "mobile"
+            ],
+            "description": "Where the report was started."
+          },
+          "ticket": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReportStage"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportStage"
+            },
+            "description": "The non-final stages of this report, in order."
+          },
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "current": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "current",
+              "total"
+            ],
+            "description": "Debug shots copied so far, during `collecting_debug_shots`."
+          },
+          "cancellable": {
+            "type": "boolean",
+            "description": "False from `uploading` on, and once final."
+          },
+          "final": {
+            "type": "boolean",
+            "description": "True for `submitted`, `failed` and `cancelled`."
+          },
+          "failure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "description": "`code` is a BR-xx code when the uploader knows it, else INTERNAL."
+          },
+          "startedAt": {
+            "type": "number",
+            "description": "Seconds since epoch."
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "v",
+          "localID",
+          "origin",
+          "ticket",
+          "stage",
+          "stages",
+          "detail",
+          "cancellable",
+          "final",
+          "failure",
+          "startedAt",
+          "updatedAt"
+        ],
+        "description": "Payload of the `report_progress` socket event and of each entry of\nGET /reports/progress. Clients draw from `stages`, never from a hardcoded\nlist, and ignore fields and stages they do not know."
+      },
+      "ReportStage": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "preparing",
+          "fetching_machine_info",
+          "fetching_logs",
+          "fetching_machine_status",
+          "collecting_debug_shots",
+          "ticketing",
+          "compressing",
+          "uploading",
+          "finishing",
+          "submitted",
+          "failed",
+          "cancelled"
+        ],
+        "description": "A stage of a report on the machine, report progress contract v1. The\nnon-final ones run in this order; a report skips the ones its `stages`\nomit (`queued` for a Dial quick report, `ticketing` for a mobile one)."
+      },
+      "SensorData": {
+        "type": "object",
+        "properties": {
+          "p": {
+            "type": "number"
+          },
+          "f": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "t": {
+            "type": "number"
+          },
+          "g": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "p",
+          "f",
+          "w",
+          "t",
+          "g"
+        ]
+      },
+      "SetpointData": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "flow": {
+            "type": "number"
+          },
+          "pressure": {
+            "type": "number"
+          },
+          "power": {
+            "type": "number"
+          },
+          "piston": {
+            "type": "number"
+          }
+        }
+      },
+      "SocketActionType": {
+        "type": "string",
+        "enum": [
+          "start",
+          "stop",
+          "tare",
+          "scale_master_calibration",
+          "preheat",
+          "continue",
+          "finish",
+          "home",
+          "purge",
+          "abort"
+        ],
+        "description": "Values accepted by the `action` socket event."
+      },
+      "StatusData": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sensors": {
+            "$ref": "#/components/schemas/SensorData"
+          },
+          "time": {
+            "type": "number"
+          },
+          "profile_time": {
+            "type": "number"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "loaded_profile": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MachineState"
+          },
+          "extracting": {
+            "type": "boolean"
+          },
+          "setpoints": {
+            "$ref": "#/components/schemas/SetpointData"
+          }
+        },
+        "required": [
+          "name",
+          "sensors",
+          "time",
+          "profile_time",
+          "profile",
+          "loaded_profile",
+          "id",
+          "state",
+          "extracting",
+          "setpoints"
+        ]
+      },
+      "Temperatures": {
+        "type": "object",
+        "properties": {
+          "t_ext_1": {
+            "type": "number"
+          },
+          "t_ext_2": {
+            "type": "number"
+          },
+          "t_bar_up": {
+            "type": "number"
+          },
+          "t_bar_mu": {
+            "type": "number"
+          },
+          "t_bar_md": {
+            "type": "number"
+          },
+          "t_bar_down": {
+            "type": "number"
+          },
+          "t_tube": {
+            "type": "number"
+          },
+          "t_valv": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "t_ext_1",
+          "t_ext_2",
+          "t_bar_up",
+          "t_bar_mu",
+          "t_bar_md",
+          "t_bar_down",
+          "t_tube",
+          "t_valv"
+        ]
+      },
+      "UploadReportEvent": {
+        "type": "object",
+        "properties": {
+          "localID": {
+            "type": "string"
+          },
+          "machineID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ticket": {
+            "type": "number"
+          },
+          "issueTime": {
+            "type": "number"
+          },
+          "requestTime": {
+            "type": "number",
+            "description": "When the dispatch reached the backend, seconds since epoch."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "localID",
+          "machineID",
+          "ticket",
+          "issueTime",
+          "requestTime",
+          "description",
+          "name",
+          "email"
+        ],
+        "description": "Payload of the `upload_report` socket event and of each entry returned by\nGET /reports/dispatch. The dial collects the report with `localID` and\nuploads it with this ticket and contact."
+      }
+    }
+  }
+}
